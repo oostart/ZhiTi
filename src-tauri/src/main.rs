@@ -8,11 +8,20 @@ mod secrets;
 mod source_files;
 mod storage_cmd;
 mod store;
+mod window;
+
+use tauri::Manager;
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(db::AppState::default())
+        .setup(|app| {
+            if let Some(main) = app.get_webview_window("main") {
+                window::fit_and_show(&main);
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             storage_cmd::storage_state,
             storage_cmd::storage_migrate,
