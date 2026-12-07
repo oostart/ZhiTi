@@ -4,6 +4,7 @@ mod db;
 mod media;
 mod migrate;
 mod paths;
+mod secrets;
 mod source_files;
 mod storage_cmd;
 mod store;
@@ -41,7 +42,10 @@ fn main() {
             media::media_gc,
             source_files::source_save,
             source_files::source_read,
-            source_files::source_remove
+            source_files::source_remove,
+            secrets::secret_ai_key_get,
+            secrets::secret_ai_key_set,
+            secrets::secret_ai_key_delete
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -3,11 +3,12 @@ import 'katex/dist/katex.min.css'
 import { getFontEmbedCSS, toSvg } from 'html-to-image'
 import ContentEditor from '../components/ContentEditor.vue'
 import type { ContentDoc, ContentNode, ExportOptions, Question } from '../types'
+import { PAPER_FONT_FAMILY } from '../constants'
 import { loadImage } from './image'
 import { hasContentDoc } from './layout'
 import { renderMathText } from './mathText'
 
-const FONT_FAMILY = "'SimSun', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', serif"
+const FONT_FAMILY = PAPER_FONT_FAMILY
 
 /** 单题渲染上限：超时后回退原图，避免导出一直转圈 */
 const RENDER_TIMEOUT_MS = 10000

@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { repository, summaryOf } from './services/repository'
 import { hasContentDoc } from './utils/layout'
+import { deleteStoredAiKey, getStoredAiKey, setStoredAiKey } from './utils/secrets'
 import { disposeAllSources } from './utils/source'
 import type { AppSettings, KnowledgePoint, Paper, Question, QuestionSummary, Region } from './types'
 
@@ -45,6 +46,11 @@ const defaultSettings: AppSettings = {
 }
 
 const DETAIL_LIMIT = 8
+
+/** API 密钥的保存位置：系统凭据管理器 / 明文降级 / 未设置 */
+export type KeyStorage = 'unknown' | 'keyring' | 'plain' | 'none'
+
+export const security = reactive({ keyStorage: 'unknown' as KeyStorage })
 
 export const state = reactive({
   ready: false,
@@ -302,6 +308,41 @@ async function cleanupLegacyPresetKnowledge(): Promise<void> {
   await repository.setSetting(PRESET_CLEANUP_KEY, true)
 }
 
+function withoutApiKey(settings: AppSettings): AppSettings {
+  return { ...settings, ai: { ...settings.ai, apiKey: '' } }
+}
+
+/**
+ * 密钥优先放进系统凭据管理器：
+ * - 旧版本明文密钥会在首次启动时迁移，并从设置表中删除；
+ * - 凭据管理器不可用时保留明文并标记，保证功能不中断。
+ */
+async function hydrateApiKey(): Promise<void> {
+  const legacyKey = state.settings.ai.apiKey.trim()
+  if (legacyKey) {
+    try {
+      await setStoredAiKey(legacyKey)
+      security.keyStorage = 'keyring'
+      state.settings.ai.apiKey = legacyKey
+      await repository.saveSettings(withoutApiKey(state.settings))
+    } catch {
+      security.keyStorage = 'plain'
+    }
+    return
+  }
+  try {
+    const stored = await getStoredAiKey()
+    if (stored) {
+      state.settings.ai.apiKey = stored
+      security.keyStorage = 'keyring'
+    } else {
+      security.keyStorage = 'none'
+    }
+  } catch {
+    security.keyStorage = 'plain'
+  }
+}
+
 export async function initStore(): Promise<void> {
   if (state.ready) return
   const [papers, questions, knowledge, settings] = await Promise.all([
@@ -315,6 +356,7 @@ export async function initStore(): Promise<void> {
   state.knowledge = knowledge.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
   state.settings = settings ? { ai: { ...defaultSettings.ai, ...settings.ai } } : structuredClone(defaultSettings)
 
+  await hydrateApiKey()
   await cleanupLegacyPresetKnowledge()
   state.ready = true
 }
@@ -347,8 +389,27 @@ export async function saveSettings(patch: Partial<AppSettings>): Promise<void> {
     ...patch,
     ai: { ...state.settings.ai, ...(patch.ai ?? {}) }
   }
+  const key = next.ai.apiKey.trim()
+  let persisted = next
+  if (key) {
+    try {
+      await setStoredAiKey(key)
+      security.keyStorage = 'keyring'
+      persisted = withoutApiKey(next)
+    } catch {
+      security.keyStorage = 'plain'
+    }
+  } else {
+    try {
+      await deleteStoredAiKey()
+      security.keyStorage = 'none'
+      persisted = withoutApiKey(next)
+    } catch {
+      security.keyStorage = 'plain'
+    }
+  }
   state.settings = next
-  await repository.saveSettings(next)
+  await repository.saveSettings(persisted)
 }
 
 export async function createPaper(input: {

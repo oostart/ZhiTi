@@ -6,8 +6,8 @@
   <p>面向中小学教师的本地桌面端智能题库工具：把 PDF / Word 试卷转化为结构化、可检索、可编辑、可导出的数字题库。</p>
 
   <p>
-    <img alt="version" src="https://img.shields.io/badge/version-2.1.0-c0562e" />
-    <img alt="platform" src="https://img.shields.io/badge/platform-Windows-4a4a4a" />
+    <img alt="version" src="https://img.shields.io/badge/version-2.2.0-c0562e" />
+    <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-4a4a4a" />
     <img alt="license" src="https://img.shields.io/badge/license-MIT-c0562e" />
   </p>
 </div>
@@ -15,7 +15,7 @@
 ## 功能
 
 - **试卷导入**：支持 PDF 与 Word（.docx）试卷，自动解析页数并本地保存原始文件，可随时回到切割页继续处理。
-- **题目切割**：框选模式精确圈题；支持跨页、多区域纵向合并为一道题；可同时框选参考答案区域。
+- **题目切割**：框选模式精确圈题；支持跨页、多区域纵向合并为一道题；可同时框选参考答案区域，并自动记住每份试卷的浏览页码。
 - **题目文档**：视觉模型把题目识别为「文字 + LaTeX 公式 + 图形」的可编辑文档，支持逐题校对；「一键识别」可批量处理所有未识别的题目。
 - **参考答案**：框选答案区域后由 AI 识别（含公式与插图）并结构化保存，也可在题目文档中手动补充。
 - **AI 辅助**：识别题目、生成参考答案、推荐知识点、生成题目理解；兼容 DeepSeek、通义千问及任意 OpenAI 兼容接口，文本模型与视觉模型可分别配置。
@@ -29,8 +29,9 @@
 - 富文本与公式：TipTap / ProseMirror + KaTeX
 - PDF：pdf.js（预览与文本层）、pdf-lib（导出）
 - Word：docx（导出）、docx-preview（导入预览）
-- 本地存储：本地 JSON 文件 + 原始试卷文件（默认保存在软件同级目录下的「StudySI数据」，可在设置中更改）
+- 本地存储：SQLite（rusqlite）+ 独立图片文件 + 原始试卷文件
 - 导出：pdf-lib、docx、PptxGenJS、JSZip、html-to-image
+- 安全：系统凭据管理器（Windows Credential Manager / macOS Keychain）+ Tauri CSP
 
 ## 本地开发
 
@@ -38,8 +39,21 @@
 
 ```bash
 npm install
-npm run dev          # 浏览器开发预览
-npm run tauri dev    # 桌面端开发运行
+npm run tauri dev    # 桌面端开发运行（唯一的开发形态）
+```
+
+> 2.2.0 起应用只支持桌面端：`npm run dev` 仅启动前端开发服务器供 Tauri 使用，
+> 直接在浏览器打开会显示「请在桌面端运行」引导页。调试可使用 WebView2 开发工具
+>（debug 构建右键「检查」或 F12）。
+
+### 检查与测试
+
+```bash
+npm run type-check   # vue-tsc 类型检查
+npm run lint         # ESLint
+npm run format:check # Prettier 格式检查
+npm test             # Vitest 单元测试
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust 存储/迁移测试
 ```
 
 ## 构建
@@ -55,23 +69,41 @@ Windows 安装包输出位置：
 - `src-tauri/target/release/bundle/msi/`（MSI，适合学校批量部署）
 - `src-tauri/target/release/zhiti.exe`（免安装可执行文件）
 
+清理本机构建产物（会一并删除开发模式下的题库数据，谨慎使用）：
+
+```bash
+npm run clean
+```
+
 ## 数据与隐私
 
 - 所有试卷、题目、设置与原始文件均保存在本地数据目录，不上传云端。
-- 数据目录可在「设置 → 本地数据」中查看、打开或更改；备份时直接复制该目录即可。
-- AI API 密钥仅保存在本地数据目录，调用时直接请求配置的接口。
-- 浏览器环境下部分 AI 服务可能受跨域限制；桌面端不受影响。
+- 数据目录默认是软件同级目录下的「知题数据」，可在「设置 → 本地数据」中查看、打开或更改；备份时直接复制该目录即可。
+- 目录结构：`zhiti.db`（元数据）、`media/`（题目与图形图片）、`files/`（原始 PDF/Word）、`backups/`（旧版本数据备份）。
+- AI API 密钥优先保存到系统凭据管理器，不写入题库数据库；若系统不可用，会在设置页明确提示并降级为本地明文保存。
+- 调用 AI 时直接请求用户配置的接口；如使用局域网自建服务，建议启用 HTTPS。
+
+## 从 2.1.0 升级
+
+2.2.0 首次启动会自动把旧版 JSON 数据迁移到 SQLite：
+
+1. 旧版元数据目录会整体移动到 `backups/legacy-json-<时间戳>/`，**不会删除**；
+2. 题目图片、答案图片与图形会转为 `media/` 下的独立文件；
+3. 迁移结果写入 `migration-report.json`，有坏行时会在启动提示中给出数量。
+
+建议升级前先复制整个数据目录。迁移完成后不要再用 2.1.0 写入同一目录，也不要在迁移过程中强制关闭应用。
 
 ## 已知限制
 
 - 安装包当前未做代码签名，首次运行可能触发 Windows SmartScreen 提示。
-- 桌面端数据以本地文件保存，请勿在应用运行中手动修改数据目录内的文件。
+- PDF / PPT 导出为高清排版图，文字不可选中；Word 导出为可编辑文字与 Word 原生公式。
 - 图片题与扫描件依赖视觉模型识别，公式、图形与答案结果需人工校对。
+- 应用标识（`com.studysi.zhiti`）与安装名（`zhiti2.0`）为兼容旧版升级保持不变；界面品牌统一为「知题」。
 
 ## 发布
 
 源码通过 Git 管理，安装包通过 GitHub Releases 分发，不在仓库中提交构建产物。
-打 tag 后推送到 GitHub 会自动触发 `.github/workflows/release.yml` 构建 Windows 安装包并创建草稿 Release。
+打 tag 后推送到 GitHub 会自动触发 `.github/workflows/release.yml` 构建安装包并创建草稿 Release；push/PR 会先运行 `.github/workflows/ci.yml` 的类型检查、lint、单元测试与 Rust 测试。
 
 ## 许可证
 

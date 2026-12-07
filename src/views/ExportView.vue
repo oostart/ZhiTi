@@ -84,6 +84,11 @@ const missingQuestions = computed(() => selectedQuestions.value.filter((q) => !q
 const missingContentQuestions = computed(() => selectedQuestions.value.filter((q) => !q.has_content))
 const contentBusy = computed(() => contentBusyId.value != null || contentGeneratingAll.value)
 const totalQuestions = computed(() => state.questions.length)
+/** 排版使用宋体，缺失时提前提示，避免导出后才发现版式差异 */
+const fontAvailable = computed(() => {
+  if (typeof document === 'undefined' || !document.fonts) return true
+  return document.fonts.check('16px "SimSun"')
+})
 
 const defaultTitle = computed(() => {
   const papers = new Set(selectedQuestions.value.map((q) => q.paper_id))
@@ -513,13 +518,17 @@ async function exportWithAvailableContent() {
         <AlertTriangle :size="13" /> {{ missingContentQuestions.length }} 道题尚未生成题目文档，导出前需生成或跳过。
       </div>
 
+      <div v-if="!fontAvailable" class="export-warning">
+        <AlertTriangle :size="13" /> 未检测到宋体，导出版式可能与题目文档预览不同。
+      </div>
+
       <div v-if="selectedQuestions.length > 100" class="export-warning">
         <AlertTriangle :size="13" /> 题目超过 100 道，导出与排版可能需要较长时间。
       </div>
 
       <div class="hint" style="margin-top: 12px; line-height: 1.7">
-        导出说明：PDF / Word / PPT 按「题目文档」的结构化内容重新排版，ZIP
-        仍导出题目原图。点击导出会弹出保存位置选择窗口。
+        导出说明：PDF / Word / PPT 按「题目文档」的结构化内容重新排版，ZIP 仍导出题目原图。PDF / PPT
+        为高清排版图，文字不可选中。点击导出会弹出保存位置选择窗口。
       </div>
     </aside>
   </div>

@@ -163,6 +163,9 @@ export async function exportPdf(
   const baseFontPx = ptToPx(CONTENT_PT)
 
   const pdf = await PDFDocument.create()
+  pdf.setTitle(options.title || '试卷')
+  pdf.setCreator('知题')
+  pdf.setProducer('知题')
   const warnings: string[] = []
   let current = createPage(pageW, pageH, margin)
   drawPageHeader(current, pageW, margin, contentW, options)

@@ -1,9 +1,9 @@
 {
-  "name": "study-si",
+  "name": "zhiti",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "type": "module",
-  "description": "AI 智能题库工具 - 面向中小学教师的桌面端题库工具",
+  "description": "知题 · AI 智能题库 - 面向中小学教师的桌面端题库工具",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
+    "clean": "node scripts/clean.mjs",
     "tauri": "tauri"
   },
   "engines": {
@@ -56,13 +57,12 @@
     "vitest": "^5.1.2",
     "vue-tsc": "^2.1.10"
   },
-  "main": "index.js",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/oostart/ZhiTi.git"
   },
   "keywords": [],
-  "author": "",
+  "author": "oostart",
   "license": "MIT",
   "bugs": {
     "url": "https://github.com/oostart/ZhiTi/issues"

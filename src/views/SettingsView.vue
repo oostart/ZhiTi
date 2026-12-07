@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { Database, Eye, EyeOff, FolderOpen, Loader2, PlugZap, Save, Sparkles, Trash2 } from 'lucide-vue-next'
 import { open } from '@tauri-apps/plugin-dialog'
 import AppModal from '../components/AppModal.vue'
-import { reloadStore, saveSettings, state, ui } from '../store'
+import { reloadStore, saveSettings, security, state, ui } from '../store'
 import { repository } from '../services/repository'
 import { PROVIDER_PRESETS, testConnection } from '../utils/ai'
 import { changeDataDir, getStorageState, openDataDir } from '../utils/storage'
@@ -24,6 +24,13 @@ const providerOptions: { key: 'deepseek' | 'qwen' | 'custom'; label: string }[] 
   { key: 'custom', label: '自定义（OpenAI 兼容）' }
 ]
 
+const keyStatus = computed(() => {
+  if (!ai.apiKey.trim()) return '尚未设置密钥'
+  if (security.keyStorage === 'keyring') return '已保存到系统凭据管理器'
+  if (security.keyStorage === 'plain') return '当前系统无法使用凭据管理器，密钥会以明文保存在本地数据目录'
+  return '保存后写入系统凭据管理器'
+})
+
 function selectProvider(key: 'deepseek' | 'qwen' | 'custom') {
   ai.provider = key
   onProviderChange()
@@ -41,12 +48,18 @@ async function saveAll() {
   saving.value = true
   try {
     await saveSettings({ ai: { ...ai } })
-    toast('设置已保存到本地', 'success')
+    toast(security.keyStorage === 'keyring' ? '设置已保存，密钥已存入系统凭据管理器' : '设置已保存到本地', 'success')
   } catch (error) {
     toast('保存失败：' + ((error as Error).message || '未知错误'), 'error')
   } finally {
     saving.value = false
   }
+}
+
+async function clearKey() {
+  ai.apiKey = ''
+  await saveSettings({ ai: { ...ai } })
+  toast('已清除 API 密钥', 'success')
 }
 
 async function runTest() {
@@ -125,7 +138,7 @@ onMounted(() => {
             <div class="section-title"><Sparkles :size="16" style="color: var(--accent)" /> AI 辅助接口</div>
             <div class="hint" style="margin-bottom: 14px">
               用于「答案生成」「知识点推荐」「题目理解」以及题目图片的结构化识别。接口采用 OpenAI
-              兼容格式，密钥只保存在本机数据库中。
+              兼容格式，密钥优先保存在系统凭据管理器（Windows 凭据管理器 / macOS 钥匙串）中，不写入题库数据库。
             </div>
 
             <div class="field">
@@ -195,9 +208,10 @@ onMounted(() => {
                   <Eye v-else :size="15" />
                 </button>
               </div>
+              <div class="key-status" :class="{ warning: security.keyStorage === 'plain' }">{{ keyStatus }}</div>
             </div>
 
-            <div style="display: flex; gap: 8px; margin-top: 16px">
+            <div style="display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap">
               <button class="btn btn-primary" :disabled="saving" @click="saveAll">
                 <Loader2 v-if="saving" :size="14" class="spin" />
                 <Save v-else :size="14" /> 保存设置
@@ -206,6 +220,7 @@ onMounted(() => {
                 <Loader2 v-if="testing" :size="14" class="spin" />
                 <PlugZap v-else :size="14" /> 测试连接
               </button>
+              <button v-if="ai.apiKey" class="btn btn-ghost" @click="clearKey">清除密钥</button>
             </div>
           </div>
         </div>
@@ -318,6 +333,14 @@ onMounted(() => {
 }
 .key-toggle:hover {
   background: #f2f4fa;
+}
+.key-status {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.key-status.warning {
+  color: var(--warning);
 }
 .dir-box {
   margin-top: 8px;
