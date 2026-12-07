@@ -35,6 +35,8 @@ export interface UiState {
   /** 全局命令面板与快捷键说明 */
   paletteOpen: boolean
   helpOpen: boolean
+  /** 自动切题弹窗当前针对的试卷；null 表示关闭 */
+  autoSegmentPaperId: number | null
 }
 
 const defaultSettings: AppSettings = {
@@ -78,7 +80,8 @@ export const ui = reactive<UiState>({
   pendingAnswers: [],
   activePendingAnswerId: null,
   paletteOpen: false,
-  helpOpen: false
+  helpOpen: false,
+  autoSegmentPaperId: null
 })
 
 let pendingAnswerSeq = 0

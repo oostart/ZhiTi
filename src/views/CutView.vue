@@ -3,9 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import {
   ChevronLeft,
   ChevronRight,
+  HelpCircle,
   Layers,
   Loader2,
   Plus,
+  ScanSearch,
   Scissors,
   Sparkles,
   Trash2,
@@ -439,6 +441,19 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="toolbar-spacer" />
+
+        <button
+          class="btn btn-sm"
+          :disabled="!ui.activePaperId"
+          title="自动识别题目边界（开发中）"
+          @click="ui.autoSegmentPaperId = ui.activePaperId"
+        >
+          <ScanSearch :size="13" /> 自动切题
+          <span class="soon-badge">即将上线</span>
+        </button>
+        <button class="btn btn-ghost btn-icon" title="快捷键与操作说明（?）" @click="ui.helpOpen = true">
+          <HelpCircle :size="15" />
+        </button>
       </div>
 
       <div
@@ -551,13 +566,30 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
+          <div v-if="pendingBoxes.length" class="cut-action-bar">
+            <span class="cut-action-count">{{ pendingBoxes.length }} 个区域</span>
+            <button class="btn btn-primary btn-sm" :disabled="generating" @click="createFromPending">
+              <Plus :size="13" />
+              {{ pendingBoxes.length > 1 ? `创建题目（${pendingBoxes.length} 区域）` : '创建题目' }}
+            </button>
+            <button
+              class="btn btn-sm"
+              :disabled="generating || !answerPickReady"
+              :title="pendingBoxes.length > 1 ? '答案只支持单个区域' : '把该区域识别后填入已有题目'"
+              @click="pickAnswerTarget"
+            >
+              <Sparkles :size="13" /> 作为答案
+            </button>
+            <button class="btn btn-ghost btn-sm" @click="clearPending">清空</button>
+          </div>
+
           <div v-if="rendering" class="render-mask"><Loader2 :size="18" class="spin" /></div>
         </div>
       </div>
 
       <div class="cut-statusbar">
-        按住拖动画框可连续圈选多个区域（可跨页），选好后点「创建题目」合成一题；框选单个答案区域后可点「添加答案」到题库中选择目标题目。已暂存的答案框会保留在画布上（虚线
-        · 学科+序号，如「物理1答案」），完成写入或手动取消才移除。放大后按住空格 + 左键拖动可平移画布。
+        拖拽框选题目区域（可连续多次、可跨页），点「创建题目」合并；只框一个区域时可「作为答案」填入已有题目。空格 +
+        拖动平移，Ctrl + 滚轮缩放，按 <span class="kbd">?</span> 查看全部快捷键。
       </div>
     </div>
 
@@ -1062,6 +1094,37 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-3);
+}
+.soon-badge {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 500;
+}
+.cut-action-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(4px);
+  white-space: nowrap;
+}
+.cut-action-count {
+  padding: 0 4px;
+  font-size: 11.5px;
   color: var(--text-3);
 }
 </style>

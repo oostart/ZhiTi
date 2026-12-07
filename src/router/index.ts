@@ -5,7 +5,7 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', redirect: '/papers' },
-    { path: '/papers', name: 'papers', component: () => import('../views/ImportView.vue') },
+    { path: '/papers', name: 'papers', component: () => import('../views/PapersView.vue') },
     { path: '/papers/:paperId/cut', name: 'cut', component: () => import('../views/CutView.vue') },
     { path: '/library', name: 'library', component: () => import('../views/BankView.vue') },
     { path: '/export', name: 'export', component: () => import('../views/ExportView.vue') },

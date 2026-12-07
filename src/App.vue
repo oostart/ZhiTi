@@ -6,6 +6,7 @@ import ToastHost from './components/ToastHost.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import JobCenter from './components/JobCenter.vue'
 import ShortcutsDialog from './components/ShortcutsDialog.vue'
+import AutoSegmentDialog from './components/AutoSegmentDialog.vue'
 import { initStore, PENDING_ANSWER_FLAG, state, ui, type ViewKey } from './store'
 import { changeDataDir, getStorageState, migrateData } from './utils/storage'
 import { toast } from './composables/toast'
@@ -253,7 +254,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span class="kbd">Ctrl K</span>
           </button>
           <JobCenter />
-          <button v-if="route.path !== '/papers'" class="btn btn-ghost btn-sm" @click="go('/papers')">
+          <button v-if="route.path !== '/papers'" class="btn btn-ghost btn-sm" @click="go('/papers?import=1')">
             <FilePlus2 :size="14" /> 导入新试卷
           </button>
           <button v-if="route.path === '/settings'" class="btn btn-ghost btn-sm" @click="go('/library')">
@@ -268,6 +269,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
   <CommandPalette />
   <ShortcutsDialog />
+  <AutoSegmentDialog />
   <ToastHost />
 </template>
 
