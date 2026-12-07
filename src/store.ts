@@ -1,7 +1,8 @@
 import { reactive } from 'vue'
-import { repositories, db } from './db'
+import { repository, summaryOf } from './services/repository'
+import { hasContentDoc } from './utils/layout'
 import { disposeAllSources } from './utils/source'
-import type { AppSettings, KnowledgePoint, Paper, Question, Region } from './types'
+import type { AppSettings, KnowledgePoint, Paper, Question, QuestionSummary, Region } from './types'
 
 export type ViewKey = 'import' | 'cut' | 'bank' | 'export' | 'settings'
 
@@ -43,12 +44,18 @@ const defaultSettings: AppSettings = {
   }
 }
 
+const DETAIL_LIMIT = 8
+
 export const state = reactive({
   ready: false,
   papers: [] as Paper[],
-  questions: [] as Question[],
+  questions: [] as QuestionSummary[],
   knowledge: [] as KnowledgePoint[],
-  settings: structuredClone(defaultSettings) as AppSettings
+  settings: structuredClone(defaultSettings) as AppSettings,
+  /** 完整题目（含图片与题目文档）按需加载后的缓存 */
+  details: new Map<number, Question>(),
+  /** 详情缓存版本号，供界面在后台更新后同步 */
+  detailVersion: 0
 })
 
 export const ui = reactive<UiState>({
@@ -64,6 +71,64 @@ export const ui = reactive<UiState>({
 })
 
 let pendingAnswerSeq = 0
+const detailOrder: number[] = []
+const detailLoading = new Map<number, Promise<Question | undefined>>()
+
+function touchDetail(id: number): void {
+  const index = detailOrder.indexOf(id)
+  if (index >= 0) detailOrder.splice(index, 1)
+  detailOrder.push(id)
+  while (detailOrder.length > DETAIL_LIMIT) {
+    const oldest = detailOrder.shift()
+    if (oldest !== undefined) state.details.delete(oldest)
+  }
+}
+
+function cacheDetail(question: Question): void {
+  state.details.set(question.id, question)
+  touchDetail(question.id)
+  state.detailVersion += 1
+}
+
+export function peekQuestion(id: number): Question | undefined {
+  return state.details.get(id)
+}
+
+/** 按需加载完整题目；同一题并发请求会复用同一个 Promise */
+export async function ensureQuestion(id: number): Promise<Question | undefined> {
+  const cached = state.details.get(id)
+  if (cached) {
+    touchDetail(id)
+    return cached
+  }
+  const pending = detailLoading.get(id)
+  if (pending) return pending
+  const task = repository
+    .question(id)
+    .then((question) => {
+      if (!question) return undefined
+      cacheDetail(question)
+      return question
+    })
+    .finally(() => detailLoading.delete(id))
+  detailLoading.set(id, task)
+  return task
+}
+
+function updateSummary(question: Question): void {
+  const summary = summaryOf(question)
+  const index = state.questions.findIndex((item) => item.id === question.id)
+  if (index >= 0) state.questions[index] = summary
+  else state.questions.push(summary)
+}
+
+/** 一键识别等后台任务更新数据库后，同步已打开的草稿详情缓存 */
+export function refreshCachedQuestion(id: number, question: Question): void {
+  state.details.set(id, question)
+  touchDetail(id)
+  state.detailVersion += 1
+  updateSummary(question)
+}
 
 /** 「一键识别」批量任务状态：放在 store 中，切换视图后任务与进度仍然保留 */
 export interface BatchLayoutState {
@@ -222,33 +287,28 @@ const LEGACY_SEED_KNOWLEDGE: Record<string, string[]> = {
   政治: ['经济生活', '政治生活', '文化生活', '生活与哲学', '当代国际政治与经济']
 }
 
-function withoutId<T extends { id: number }>(value: T): Omit<T, 'id'> {
-  const { id: _ignored, ...rest } = value
-  return rest
-}
-
 const PRESET_CLEANUP_KEY = 'knowledge-preset-cleanup-v1'
 
 /** 一次性清除旧版本写入、且从未被题目引用的预置知识点 */
 async function cleanupLegacyPresetKnowledge(): Promise<void> {
-  const done = await db.get<{ key: string; value: boolean }>('settings', PRESET_CLEANUP_KEY)
-  if (done?.value) return
+  const done = await repository.getSetting<boolean>(PRESET_CLEANUP_KEY)
+  if (done) return
   const presetNames = new Set(Object.values(LEGACY_SEED_KNOWLEDGE).flat())
-  const usedNames = new Set(state.questions.flatMap((q) => q.knowledge))
-  const removable = state.knowledge.filter((k) => presetNames.has(k.name) && !usedNames.has(k.name))
-  for (const row of removable) await db.remove('knowledge', row.id)
+  const usedNames = new Set(state.questions.flatMap((question) => question.knowledge))
+  const removable = state.knowledge.filter((point) => presetNames.has(point.name) && !usedNames.has(point.name))
+  for (const row of removable) await repository.removeKnowledge(row.id)
   const removedIds = new Set(removable.map((row) => row.id))
   state.knowledge = state.knowledge.filter((row) => !removedIds.has(row.id))
-  await db.put('settings', { key: PRESET_CLEANUP_KEY, value: true })
+  await repository.setSetting(PRESET_CLEANUP_KEY, true)
 }
 
 export async function initStore(): Promise<void> {
   if (state.ready) return
   const [papers, questions, knowledge, settings] = await Promise.all([
-    repositories.papers(),
-    repositories.questions(),
-    repositories.knowledge(),
-    repositories.settings()
+    repository.papers(),
+    repository.questions(),
+    repository.knowledge(),
+    repository.settings()
   ])
   state.papers = papers.sort((a, b) => b.created_at.localeCompare(a.created_at))
   state.questions = questions.sort((a, b) => a.order - b.order)
@@ -265,6 +325,9 @@ export async function reloadStore(): Promise<void> {
   state.papers = []
   state.questions = []
   state.knowledge = []
+  state.details.clear()
+  detailOrder.length = 0
+  state.detailVersion += 1
   ui.activePaperId = null
   ui.activeQuestionId = null
   ui.pendingPaperId = null
@@ -285,7 +348,7 @@ export async function saveSettings(patch: Partial<AppSettings>): Promise<void> {
     ai: { ...state.settings.ai, ...(patch.ai ?? {}) }
   }
   state.settings = next
-  await repositories.saveSettings(next)
+  await repository.saveSettings(next)
 }
 
 export async function createPaper(input: {
@@ -309,9 +372,9 @@ export async function createPaper(input: {
     source_name: input.source_name,
     source_type: input.source_type
   }
-  const id = await db.put('papers', withoutId(paper))
+  const id = await repository.savePaper(paper)
   paper.id = id
-  await repositories.saveFile({ paper_id: id, name: input.source_name ?? `${input.title}.pdf`, data: input.file })
+  await repository.saveSource(id, input.file)
   state.papers.unshift(paper)
   return paper
 }
@@ -320,29 +383,33 @@ export async function updatePaper(
   id: number,
   patch: Partial<Pick<Paper, 'title' | 'year' | 'subject' | 'grade'>>
 ): Promise<void> {
-  const index = state.papers.findIndex((p) => p.id === id)
+  const index = state.papers.findIndex((paper) => paper.id === id)
   if (index < 0) return
   const next: Paper = { ...state.papers[index], ...patch, id }
   state.papers[index] = next
-  await db.put('papers', next)
+  await repository.savePaper(next)
 }
 
 export async function deletePaper(paperId: number): Promise<void> {
-  const related = state.questions.filter((q) => q.paper_id === paperId)
-  for (const q of related) await db.remove('questions', q.id)
-  state.questions = state.questions.filter((q) => q.paper_id !== paperId)
-  await db.remove('papers', paperId)
-  await repositories.removeFile(paperId)
-  state.papers = state.papers.filter((p) => p.id !== paperId)
+  const related = state.questions.filter((question) => question.paper_id === paperId)
+  for (const question of related) {
+    state.details.delete(question.id)
+    const index = detailOrder.indexOf(question.id)
+    if (index >= 0) detailOrder.splice(index, 1)
+  }
+  state.questions = state.questions.filter((question) => question.paper_id !== paperId)
+  await repository.removePaper(paperId)
+  state.papers = state.papers.filter((paper) => paper.id !== paperId)
   delete ui.cutPageByPaper[paperId]
   if (ui.activePaperId === paperId) ui.activePaperId = state.papers[0]?.id ?? null
+  state.detailVersion += 1
 }
 
 function toPlainRegion(region: Question['regions'][number]): Question['regions'][number] {
   return { page: region.page, x: region.x, y: region.y, w: region.w, h: region.h }
 }
 
-/** 结构化内容是 Vue 响应式代理，写入数据库前转成纯 JSON，避免 IndexedDB 克隆失败 */
+/** 结构化内容是 Vue 响应式代理，写入数据库前转成纯 JSON */
 function toPlainContent(content: Question['content']): Question['content'] {
   return content ? (JSON.parse(JSON.stringify(content)) as NonNullable<Question['content']>) : undefined
 }
@@ -352,13 +419,16 @@ function toPlainAnswerBlocks(blocks: Question['answerBlocks']): Question['answer
 }
 
 function nextOrder(): number {
-  return state.questions.reduce((max, q) => Math.max(max, q.order), 0) + 1
+  return state.questions.reduce((max, question) => Math.max(max, question.order), 0) + 1
 }
 
 export async function createQuestion(input: Partial<Question>): Promise<Question> {
+  const content = toPlainContent(input.content)
   const question: Question = {
     id: 0,
     paper_id: input.paper_id ?? null,
+    image_key: input.image_key ?? null,
+    answer_image_key: input.answer_image_key ?? null,
     image: input.image ?? '',
     regions: (input.regions ?? []).map(toPlainRegion),
     text: input.text ?? '',
@@ -367,48 +437,64 @@ export async function createQuestion(input: Partial<Question>): Promise<Question
     answerBlocks: toPlainAnswerBlocks(input.answerBlocks),
     difficulty: input.difficulty ?? 3,
     question_type: input.question_type ?? '其他',
-    created_at: new Date().toISOString(),
-    order: nextOrder(),
+    created_at: input.created_at ?? new Date().toISOString(),
+    order: input.order && input.order > 0 ? input.order : nextOrder(),
     knowledge: [...(input.knowledge ?? [])],
     analysis: input.analysis ?? '',
-    content: toPlainContent(input.content)
+    has_content: hasContentDoc(content),
+    content
   }
-  const id = await db.put('questions', withoutId(question))
-  question.id = id
-  state.questions.push(question)
+  const saved = await repository.saveQuestion(question)
+  question.id = saved.id
+  question.image_key = saved.image_key
+  question.answer_image_key = saved.answer_image_key
+  cacheDetail(question)
+  updateSummary(question)
   return question
 }
 
 export async function updateQuestion(id: number, patch: Partial<Question>): Promise<void> {
-  const index = state.questions.findIndex((q) => q.id === id)
-  if (index < 0) return
-  const next: Question = { ...state.questions[index], ...patch, id }
-  next.regions = next.regions.map(toPlainRegion)
-  next.knowledge = [...next.knowledge]
-  next.content = toPlainContent(next.content)
-  next.answerBlocks = toPlainAnswerBlocks(next.answerBlocks)
-  state.questions[index] = next
-  await db.put('questions', next)
+  const current = state.details.get(id) ?? (await ensureQuestion(id))
+  if (!current) return
+  const next: Question = {
+    ...current,
+    ...patch,
+    id,
+    regions: patch.regions ? patch.regions.map(toPlainRegion) : current.regions.map(toPlainRegion),
+    knowledge: [...(patch.knowledge ?? current.knowledge)],
+    content: patch.content !== undefined ? toPlainContent(patch.content) : current.content,
+    answerBlocks: patch.answerBlocks !== undefined ? toPlainAnswerBlocks(patch.answerBlocks) : current.answerBlocks
+  }
+  next.has_content = hasContentDoc(next.content)
+  const saved = await repository.saveQuestion(next)
+  next.image_key = saved.image_key
+  next.answer_image_key = saved.answer_image_key
+  cacheDetail(next)
+  updateSummary(next)
 }
 
 export async function deleteQuestion(id: number): Promise<void> {
-  state.questions = state.questions.filter((q) => q.id !== id)
-  await db.remove('questions', id)
+  state.questions = state.questions.filter((question) => question.id !== id)
+  state.details.delete(id)
+  const index = detailOrder.indexOf(id)
+  if (index >= 0) detailOrder.splice(index, 1)
+  state.detailVersion += 1
+  await repository.removeQuestion(id)
   if (ui.activeQuestionId === id) ui.activeQuestionId = null
-  ui.exportIds = ui.exportIds.filter((x) => x !== id)
+  ui.exportIds = ui.exportIds.filter((value) => value !== id)
 }
 
 export async function addKnowledgePoint(name: string, subject: string): Promise<KnowledgePoint> {
-  const existing = state.knowledge.find((k) => k.name === name && k.subject === subject)
+  const existing = state.knowledge.find((point) => point.name === name && point.subject === subject)
   if (existing) return existing
   const row: KnowledgePoint = { id: 0, name, parent_id: null, subject }
-  const id = await db.put('knowledge', withoutId(row))
+  const id = await repository.saveKnowledge(row)
   row.id = id
   state.knowledge.push(row)
   state.knowledge.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
   return row
 }
 
-export function paperOf(question: Question): Paper | undefined {
-  return state.papers.find((p) => p.id === question.paper_id)
+export function paperOf(question: Pick<QuestionSummary, 'paper_id'>): Paper | undefined {
+  return state.papers.find((paper) => paper.id === question.paper_id)
 }

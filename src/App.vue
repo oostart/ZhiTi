@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Download, FilePlus2, Library, Scissors, Settings } from 'lucide-vue-next'
-import { isTauri } from '@tauri-apps/api/core'
 import ToastHost from './components/ToastHost.vue'
 import ImportView from './views/ImportView.vue'
 import CutView from './views/CutView.vue'
@@ -9,13 +8,13 @@ import BankView from './views/BankView.vue'
 import ExportView from './views/ExportView.vue'
 import SettingsView from './views/SettingsView.vue'
 import { initStore, PENDING_ANSWER_FLAG, state, ui, type ViewKey } from './store'
-import { changeDataDir, getStorageState } from './utils/storage'
+import { changeDataDir, getStorageState, migrateData } from './utils/storage'
 import { toast } from './composables/toast'
 import { subjectName } from './utils/label'
 import logoUrl from './assets/logo.png'
 
-const desktop = isTauri()
 const bootError = ref('')
+const bootStatus = ref('正在加载本地题库…')
 const views = {
   import: ImportView,
   cut: CutView,
@@ -76,10 +75,21 @@ function go(key: ViewKey) {
 
 onMounted(async () => {
   try {
-    if (desktop) {
-      const storage = await getStorageState()
-      // 首次启动不再弹窗询问，直接以默认目录作为数据目录（静默写入配置，便于后续在设置中切换时迁移数据）
-      if (!storage.configured) await changeDataDir(storage.defaultDir)
+    let storage = await getStorageState()
+    // 首次启动不再弹窗询问，直接以默认目录作为数据目录（静默写入配置，便于后续在设置中切换时迁移数据）
+    if (!storage.configured) storage = await changeDataDir(storage.defaultDir)
+    if (storage.needsMigration) {
+      bootStatus.value = '正在升级数据格式，请勿关闭应用…'
+      const report = await migrateData()
+      if (report.migrated && report.papers + report.questions > 0) {
+        const skipped = report.skipped.length ? `，${report.skipped.length} 条记录已跳过` : ''
+        toast(
+          `数据格式已升级：${report.papers} 份试卷、${report.questions} 道题、${report.media} 张图片${skipped}`,
+          report.skipped.length ? 'warning' : 'success',
+          6000
+        )
+      }
+      bootStatus.value = '正在加载本地题库…'
     }
     await initStore()
     if (!ui.activePaperId) ui.activePaperId = state.papers[0]?.id ?? null
@@ -99,7 +109,7 @@ onMounted(async () => {
     <img class="brand-mark" :src="logoUrl" alt="知题" style="width: 46px; height: 46px" />
     <div>
       <div style="font-size: 16px; font-weight: 650">知题 · AI 智能题库</div>
-      <div class="hint" style="margin-top: 4px">{{ bootError || '正在加载本地题库…' }}</div>
+      <div class="hint" style="margin-top: 4px">{{ bootError || bootStatus }}</div>
     </div>
   </div>
 

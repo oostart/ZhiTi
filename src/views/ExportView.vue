@@ -20,17 +20,16 @@ import {
   X
 } from 'lucide-vue-next'
 import { exportQuestions, FORMAT_LABELS, type ExportFormat } from '../utils/exporters'
-import { downloadBlob } from '../utils/image'
 import { blobToBase64 } from '../utils/base64'
-import { writeFileAt } from '../utils/storage'
+import { exportWriteFile } from '../utils/storage'
 import { save } from '@tauri-apps/plugin-dialog'
-import { isTauri } from '@tauri-apps/api/core'
-import { paperOf, state, ui, updateQuestion } from '../store'
-import { hasContentDoc, recognizeQuestionLayout } from '../utils/layout'
+import { ensureQuestion, paperOf, state, ui, updateQuestion } from '../store'
+import { recognizeQuestionLayout } from '../utils/layout'
 import { buildLayoutImage } from '../utils/layoutImage'
 import { toast } from '../composables/toast'
 import AppModal from '../components/AppModal.vue'
-import type { ExportOptions, Question } from '../types'
+import QuestionThumb from '../components/QuestionThumb.vue'
+import type { ExportOptions, Question, QuestionSummary } from '../types'
 
 const format = ref<ExportFormat>('pdf')
 const exporting = ref(false)
@@ -82,7 +81,7 @@ const libraryQuestions = computed(() => {
 })
 
 const missingQuestions = computed(() => selectedQuestions.value.filter((q) => !q.answer.trim()))
-const missingContentQuestions = computed(() => selectedQuestions.value.filter((q) => !hasContentDoc(q.content)))
+const missingContentQuestions = computed(() => selectedQuestions.value.filter((q) => !q.has_content))
 const contentBusy = computed(() => contentBusyId.value != null || contentGeneratingAll.value)
 const totalQuestions = computed(() => state.questions.length)
 
@@ -127,7 +126,7 @@ function openMissingAnswers() {
   missingOpen.value = true
 }
 
-function goToQuestion(question: Question) {
+function goToQuestion(question: QuestionSummary) {
   missingOpen.value = false
   ui.pendingPaperId = question.id
   ui.activeQuestionId = question.id
@@ -188,10 +187,20 @@ async function doExport() {
   await runExport(selectedQuestions.value)
 }
 
-async function runExport(list: Question[]) {
+async function runExport(list: QuestionSummary[]) {
   exporting.value = true
-  exportingLabel.value = '正在生成排版…'
+  exportingLabel.value = '正在准备题目…'
   try {
+    const full: Question[] = []
+    for (let index = 0; index < list.length; index += 1) {
+      const question = await ensureQuestion(list[index].id)
+      if (question) full.push(JSON.parse(JSON.stringify(question)) as Question)
+      exportingLabel.value = `正在准备题目 ${index + 1}/${list.length}…`
+    }
+    if (!full.length) {
+      toast('没有可导出的题目', 'warning')
+      return
+    }
     const finalOptions: ExportOptions = {
       ...options,
       title: options.title || '试卷',
@@ -199,25 +208,19 @@ async function runExport(list: Question[]) {
     }
     await new Promise((resolve) => setTimeout(resolve, 60))
     exportingLabel.value = '正在排版题目文档…'
-    const { blob, filename, warnings } = await exportQuestions(format.value, list, finalOptions, ({ done, total }) => {
+    const { blob, filename, warnings } = await exportQuestions(format.value, full, finalOptions, ({ done, total }) => {
       exportingLabel.value = `正在排版第 ${Math.min(done + 1, total)}/${total} 题…`
     })
-    if (isTauri()) {
-      exportingLabel.value = '请选择保存位置…'
-      const ext = filename.split('.').pop()?.toLowerCase() || 'pdf'
-      const path = await save({
-        defaultPath: filename,
-        filters: [{ name: ext.toUpperCase(), extensions: [ext] }]
-      })
-      if (!path) return
-      exportingLabel.value = '正在写入文件…'
-      await writeFileAt(path, await blobToBase64(blob))
-      toast(`已导出到：${path}`, 'success', 5000)
-    } else {
-      exportingLabel.value = '正在写入文件…'
-      downloadBlob(blob, filename)
-      toast(`已导出「${filename}」`, 'success', 4000)
-    }
+    exportingLabel.value = '请选择保存位置…'
+    const ext = filename.split('.').pop()?.toLowerCase() || 'pdf'
+    const path = await save({
+      defaultPath: filename,
+      filters: [{ name: ext.toUpperCase(), extensions: [ext] }]
+    })
+    if (!path) return
+    exportingLabel.value = '正在写入文件…'
+    await exportWriteFile(path, await blobToBase64(blob))
+    toast(`已导出到：${path}`, 'success', 5000)
     if (warnings.length) {
       const detail = warnings.slice(0, 2).join('；')
       toast(warnings.length > 2 ? `${detail} 等 ${warnings.length} 条提示` : detail, 'warning', 6200)
@@ -230,7 +233,7 @@ async function runExport(list: Question[]) {
   }
 }
 
-async function generateContent(question: Question): Promise<void> {
+async function generateContent(question: QuestionSummary): Promise<void> {
   if (!state.settings.ai.apiKey.trim()) {
     toast('请先在「设置」中填写 AI 接口与密钥', 'warning')
     return
@@ -238,7 +241,9 @@ async function generateContent(question: Question): Promise<void> {
   contentBusyId.value = question.id
   delete contentErrors[question.id]
   try {
-    const image = await buildLayoutImage(question)
+    const full = await ensureQuestion(question.id)
+    if (!full) throw new Error('题目已不存在，请刷新题库')
+    const image = await buildLayoutImage(full)
     const result = await recognizeQuestionLayout(state.settings.ai, image)
     await updateQuestion(question.id, { content: result.content, text: result.text })
     toast(`题目文档已生成：${result.mathCount} 个公式、${result.figureCount} 个图形`, 'success', 3800)
@@ -267,7 +272,7 @@ async function generateAllContent() {
 }
 
 async function exportWithAvailableContent() {
-  const list = selectedQuestions.value.filter((q) => hasContentDoc(q.content))
+  const list = selectedQuestions.value.filter((q) => q.has_content)
   if (!list.length) {
     toast('没有已生成题目文档的题目可导出', 'warning')
     return
@@ -321,7 +326,7 @@ async function exportWithAvailableContent() {
         </div>
         <div v-else class="library-grid">
           <div v-for="q in libraryQuestions" :key="q.id" class="library-item">
-            <img v-if="q.image" :src="q.image" loading="lazy" />
+            <QuestionThumb :question="q" />
             <div style="flex: 1; min-width: 0">
               <div class="library-text">{{ q.text || '（暂无题干文字）' }}</div>
               <div class="hint" style="font-size: 11px">{{ q.question_type }} · 难度 {{ q.difficulty }}</div>
@@ -361,7 +366,7 @@ async function exportWithAvailableContent() {
             >
               <div class="drag-handle"><GripVertical :size="15" /></div>
               <div class="order-badge">{{ index + 1 }}</div>
-              <div class="thumb"><img v-if="q.image" :src="q.image" loading="lazy" /></div>
+              <div class="thumb"><QuestionThumb :question="q" /></div>
               <div style="flex: 1; min-width: 0">
                 <div class="row-text">{{ q.text || '（暂无题干文字，可在题库中生成题目文档）' }}</div>
                 <div class="row-meta">
@@ -534,7 +539,7 @@ async function exportWithAvailableContent() {
             title="查看题目图片"
             @click="missingPreviewId = missingPreviewId === q.id ? null : q.id"
           >
-            <img v-if="q.image" :src="q.image" loading="lazy" />
+            <QuestionThumb :question="q" />
           </button>
           <div style="flex: 1; min-width: 0">
             <div class="missing-text">{{ q.text || '（暂无题干文字）' }}</div>
@@ -542,7 +547,7 @@ async function exportWithAvailableContent() {
           </div>
           <button class="btn btn-sm" @click="goToQuestion(q)"><ArrowRight :size="12" /> 去查看</button>
         </div>
-        <img v-if="missingPreviewId === q.id && q.image" class="missing-preview" :src="q.image" />
+        <QuestionThumb v-if="missingPreviewId === q.id" class="missing-preview" :question="q" />
       </div>
     </div>
 
@@ -577,19 +582,19 @@ async function exportWithAvailableContent() {
             title="查看题目图片"
             @click="missingPreviewId = missingPreviewId === q.id ? null : q.id"
           >
-            <img v-if="q.image" :src="q.image" loading="lazy" />
+            <QuestionThumb :question="q" />
           </button>
           <div style="flex: 1; min-width: 0">
             <div class="missing-text">{{ q.text || '（暂无题干文字，建议先在题库生成题目文档）' }}</div>
             <div class="hint" style="font-size: 11px">{{ q.question_type }} · {{ paperOf(q)?.title }}</div>
             <div v-if="contentErrors[q.id]" class="content-missing-error">{{ contentErrors[q.id] }}</div>
           </div>
-          <button class="btn btn-sm" :disabled="contentBusy || !q.image" @click="generateContent(q)">
+          <button class="btn btn-sm" :disabled="contentBusy || !q.image_key" @click="generateContent(q)">
             <Loader2 v-if="contentBusyId === q.id" :size="12" class="spin" />
             <Sparkles v-else :size="12" /> {{ contentErrors[q.id] ? '重试' : 'AI 生成' }}
           </button>
         </div>
-        <img v-if="missingPreviewId === q.id && q.image" class="missing-preview" :src="q.image" />
+        <QuestionThumb v-if="missingPreviewId === q.id" class="missing-preview" :question="q" />
       </div>
     </div>
 

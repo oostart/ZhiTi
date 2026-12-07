@@ -1,4 +1,5 @@
-import type { Question, Region } from '../types'
+import type { Question, QuestionSummary, Region } from '../types'
+import { repository } from '../services/repository'
 import { canvasToDataUrl, composeDataUrls, cropCanvas } from './image'
 import { getPaperSource } from './source'
 
@@ -26,8 +27,12 @@ export async function buildRegionsImage(paperId: number, regions: Region[]): Pro
 }
 
 /** 识别时重新按高分辨率渲染题目区域，避免小下标、分数线丢失 */
-export async function buildLayoutImage(question: Question): Promise<string> {
-  if (!question.paper_id || !question.regions.length) return question.image
-  const image = await buildRegionsImage(question.paper_id, question.regions)
-  return image || question.image
+export async function buildLayoutImage(question: QuestionSummary | Question): Promise<string> {
+  if (question.paper_id && question.regions.length) {
+    const image = await buildRegionsImage(question.paper_id, question.regions)
+    if (image) return image
+  }
+  if ('image' in question && question.image) return question.image
+  if (question.image_key) return await repository.mediaDataUrl(question.image_key).catch(() => '')
+  return ''
 }

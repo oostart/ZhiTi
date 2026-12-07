@@ -21,10 +21,12 @@ import {
 import AppModal from '../components/AppModal.vue'
 import ContentEditor from '../components/ContentEditor.vue'
 import QuestionPaperView from '../components/QuestionPaperView.vue'
+import QuestionThumb from '../components/QuestionThumb.vue'
 import {
   addKnowledgePoint,
   batchLayout,
   deleteQuestion,
+  ensureQuestion,
   paperOf,
   removePendingAnswer,
   state,
@@ -53,7 +55,8 @@ import {
   GRADES,
   type AnswerBlock,
   type ContentDoc,
-  type Question
+  type Question,
+  type QuestionSummary
 } from '../types'
 
 const keyword = ref(ui.bankKeyword || '')
@@ -77,8 +80,8 @@ const answerPickTargetId = ref<number | null>(null)
 const answerPickBusy = ref(false)
 const answerPickStep = ref('')
 const answerPickError = ref('')
-const answerOverwriteTarget = ref<Question | null>(null)
-const pendingDelete = ref<Question | null>(null)
+const answerOverwriteTarget = ref<QuestionSummary | null>(null)
+const pendingDelete = ref<QuestionSummary | null>(null)
 const imagePreview = ref('')
 const layoutBusy = ref(false)
 const layoutStatus = ref('')
@@ -98,19 +101,22 @@ const paperTitle = computed(() => {
   if (!draft.value) return '题目文档'
   return `${questionLabelOf(draft.value)} · 题目文档`
 })
-const draftStoreQuestion = computed(() =>
-  draft.value ? state.questions.find((q) => q.id === draft.value!.id) : undefined
-)
 /** 后台批量识别更新题目后，同步当前打开的文档；有未保存编辑时以用户内容为准 */
 watch(
-  () => draftStoreQuestion.value?.content,
-  (content) => {
-    if (!draft.value || dirty.value || !content) return
-    const latest = draftStoreQuestion.value
-    draft.value.content = JSON.parse(JSON.stringify(content)) as ContentDoc
-    draft.value.text = latest?.text ?? draft.value.text
-    draft.value.knowledge = [...(latest?.knowledge ?? [])]
-    draft.value.analysis = latest?.analysis ?? ''
+  () => state.detailVersion,
+  () => {
+    if (!draft.value || dirty.value) return
+    const latest = state.details.get(draft.value.id)
+    if (!latest) return
+    if (latest.content && JSON.stringify(latest.content) === JSON.stringify(draft.value.content)) return
+    suppressDirty = true
+    draft.value.content = latest.content ? (JSON.parse(JSON.stringify(latest.content)) as ContentDoc) : undefined
+    draft.value.text = latest.text
+    draft.value.knowledge = [...latest.knowledge]
+    draft.value.analysis = latest.analysis
+    void nextTick(() => {
+      suppressDirty = false
+    })
   }
 )
 const activePending = computed(() => ui.pendingAnswers.find((item) => item.id === ui.activePendingAnswerId) ?? null)
@@ -228,7 +234,7 @@ const hasFilters = computed(
       filterPaper.value
     )
 )
-const unrecognizedQuestions = computed(() => filtered.value.filter((q) => !hasContentDoc(q.content)))
+const unrecognizedQuestions = computed(() => filtered.value.filter((q) => !q.has_content))
 
 watch(filtered, () => {
   pageIndex.value = Math.min(pageIndex.value, totalPages.value)
@@ -262,12 +268,12 @@ function snippet(text: string): string {
 }
 
 /** 题目在其所属试卷内的序号（从 1 开始） */
-function questionIndexInPaper(question: Question): number {
+function questionIndexInPaper(question: QuestionSummary): number {
   return state.questions.filter((q) => q.paper_id === question.paper_id).findIndex((q) => q.id === question.id) + 1
 }
 
 /** 题目编号：学科 + 该试卷内序号，如「物理3」 */
-function questionLabelOf(question: Question): string {
+function questionLabelOf(question: QuestionSummary): string {
   return questionTag(paperOf(question)?.subject, questionIndexInPaper(question))
 }
 
@@ -312,8 +318,13 @@ async function flushDraft(silent = true): Promise<void> {
   await saveDraft(silent)
 }
 
-async function openQuestion(question: Question) {
+async function openQuestion(summary: QuestionSummary) {
   if (draft.value && dirty.value) await flushDraft(true)
+  const question = await ensureQuestion(summary.id)
+  if (!question) {
+    toast('题目已不存在，请刷新题库', 'warning')
+    return
+  }
   ui.activeQuestionId = question.id
   suppressDirty = true
   draft.value = {
@@ -458,7 +469,7 @@ function validatePendingAnswer() {
   }
 }
 
-function onQuestionCardClick(question: Question) {
+function onQuestionCardClick(question: QuestionSummary) {
   if (!activePending.value) {
     void openQuestion(question)
     return
@@ -494,7 +505,7 @@ function confirmAnswerOverwrite() {
   if (target && pending) void runAnswerFill(target, pending)
 }
 
-async function runAnswerFill(target: Question, pending: PendingAnswer) {
+async function runAnswerFill(target: QuestionSummary, pending: PendingAnswer) {
   answerPickBusy.value = true
   answerPickError.value = ''
   answerPickStep.value = '正在读取答案区域原图…'
@@ -503,15 +514,16 @@ async function runAnswerFill(target: Question, pending: PendingAnswer) {
     const rawImage = await buildRegionsImage(pending.paperId, [pending.region])
     if (!rawImage) throw new Error('无法读取答案区域原图，原试卷可能已被删除，请回到「题目切割」重新框选')
     const answerImage = await compressImage(rawImage).catch(() => rawImage)
-    let question = state.questions.find((q) => q.id === target.id) ?? target
-    const hadContent = hasContentDoc(question.content)
+    let question = await ensureQuestion(target.id)
+    if (!question) throw new Error('题目已不存在，请刷新题库')
+    const hadContent = question.has_content
     if (!hadContent) {
       step = '原图识别'
       answerPickStep.value = '步骤 1/2 · 正在识别原图生成题目文档…'
       const layoutImage = await buildLayoutImage(question)
       const layout = await recognizeQuestionLayout(state.settings.ai, layoutImage)
       await updateQuestion(question.id, { content: layout.content, text: layout.text })
-      question = state.questions.find((q) => q.id === target.id) ?? question
+      question = (await ensureQuestion(target.id)) ?? question
     }
     step = '答案识别'
     answerPickStep.value = hadContent ? '步骤 1/1 · 正在识别答案…' : '步骤 2/2 · 正在识别答案…'
@@ -887,7 +899,7 @@ onBeforeUnmount(() => {
             @click="onQuestionCardClick(question)"
           >
             <div class="q-thumb">
-              <img v-if="question.image" :src="question.image" loading="lazy" />
+              <QuestionThumb :question="question" />
               <div class="q-check" @click.stop="toggleSelect(question.id)">
                 <Check v-if="ui.exportIds.includes(question.id)" :size="13" />
               </div>

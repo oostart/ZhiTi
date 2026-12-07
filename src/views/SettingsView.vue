@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { Database, Eye, EyeOff, FolderOpen, Loader2, PlugZap, Save, Sparkles, Trash2 } from 'lucide-vue-next'
-import { isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import AppModal from '../components/AppModal.vue'
 import { reloadStore, saveSettings, state, ui } from '../store'
-import { db } from '../db'
+import { repository } from '../services/repository'
 import { PROVIDER_PRESETS, testConnection } from '../utils/ai'
-import { disposeAllSources } from '../utils/source'
 import { changeDataDir, getStorageState, openDataDir } from '../utils/storage'
 import { toast } from '../composables/toast'
 
-const desktop = isTauri()
 const ai = reactive({ ...state.settings.ai })
 const showKey = ref(false)
 const saving = ref(false)
@@ -69,10 +66,6 @@ async function runTest() {
 }
 
 async function loadStorageInfo() {
-  if (!desktop) {
-    dataDir.value = '浏览器 IndexedDB（开发模式）'
-    return
-  }
   try {
     dataDir.value = (await getStorageState()).dataDir
   } catch (error) {
@@ -111,19 +104,8 @@ async function applyDirChange() {
 }
 
 async function clearAllData() {
-  await disposeAllSources()
-  await db.clear('questions')
-  await db.clear('papers')
-  await db.clear('files')
-  await db.clear('knowledge')
-  state.questions = []
-  state.papers = []
-  state.knowledge = []
-  ui.activePaperId = null
-  ui.activeQuestionId = null
-  ui.exportIds = []
-  ui.bankKeyword = ''
-  ui.cutPageByPaper = {}
+  await repository.clearLibrary()
+  await reloadStore()
   ui.view = 'import'
   confirmClear.value = false
   toast('题库数据已清空，AI 设置已保留', 'success', 3000)
@@ -245,7 +227,7 @@ onMounted(() => {
                 <div class="stat-label">个知识点</div>
               </div>
             </div>
-            <div v-if="desktop" class="hint" style="margin-top: 10px">
+            <div class="hint" style="margin-top: 10px">
               所有数据保存在本地文件夹中，不上传云端。备份或迁移时直接复制该目录即可。
             </div>
             <div class="divider" />
@@ -254,7 +236,7 @@ onMounted(() => {
                 <div style="font-size: 12.5px; font-weight: 600">数据存放目录</div>
                 <div class="hint" style="margin-top: 2px">题库、原始试卷文件与设置都保存在这里</div>
               </div>
-              <div v-if="desktop" style="display: flex; gap: 6px">
+              <div style="display: flex; gap: 6px">
                 <button class="btn btn-sm" @click="openStorageDir"><FolderOpen :size="13" /> 打开目录</button>
                 <button class="btn btn-sm" @click="pickStorageDir">更改位置</button>
               </div>

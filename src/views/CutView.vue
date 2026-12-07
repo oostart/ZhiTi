@@ -18,7 +18,8 @@ import { addPendingAnswer, createQuestion, deleteQuestion, removePendingAnswer, 
 import { toast } from '../composables/toast'
 import { guessQuestionType } from '../utils/questionType'
 import { answerTag, questionTag, subjectName } from '../utils/label'
-import type { Question, Region } from '../types'
+import type { Question, QuestionSummary, Region } from '../types'
+import QuestionThumb from '../components/QuestionThumb.vue'
 
 const doc = shallowRef<PaperSource | null>(null)
 const loading = ref(false)
@@ -60,8 +61,8 @@ const answerPickReady = computed(
 )
 const displayWidth = computed(() => Math.round(baseWidth.value * zoom.value))
 
-function questionRegionsOnPage(): { question: Question; index: number; region: Region }[] {
-  const list: { question: Question; index: number; region: Region }[] = []
+function questionRegionsOnPage(): { question: QuestionSummary; index: number; region: Region }[] {
+  const list: { question: QuestionSummary; index: number; region: Region }[] = []
   paperQuestions.value.forEach((question, index) => {
     question.regions.filter((r) => r.page === page.value).forEach((region) => list.push({ question, index, region }))
   })
@@ -357,13 +358,13 @@ function pickAnswerTarget() {
   toast('请选择要填入答案的题目', 'info', 2600)
 }
 
-async function removeQuestion(question: Question) {
+async function removeQuestion(question: QuestionSummary) {
   await deleteQuestion(question.id)
   toast('已删除该题目', 'success')
 }
 
 /** 点击题目列表：定位到该题第一个区域所在页，并在画布上高亮 */
-function focusQuestion(question: Question) {
+function focusQuestion(question: QuestionSummary) {
   ui.activeQuestionId = question.id
   const first = [...question.regions].sort((a, b) => a.page - b.page || a.y - b.y)[0]
   if (first && first.page !== page.value) page.value = first.page
@@ -663,7 +664,7 @@ onBeforeUnmount(() => {
             @click="focusQuestion(question)"
           >
             <div class="q-thumb-mini">
-              <img v-if="question.image" :src="question.image" />
+              <QuestionThumb :question="question" />
             </div>
             <div style="flex: 1; min-width: 0">
               <div class="question-row-title">

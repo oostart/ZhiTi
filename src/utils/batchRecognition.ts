@@ -1,4 +1,4 @@
-import type { Question } from '../types'
+import type { Question, QuestionSummary } from '../types'
 import {
   addKnowledgePoint,
   batchLayout,
@@ -10,7 +10,7 @@ import {
 } from '../store'
 import { analyzeQuestion, recommendKnowledge } from './ai'
 import { questionTag } from './label'
-import { hasContentDoc, recognizeQuestionLayout } from './layout'
+import { recognizeQuestionLayout } from './layout'
 import { buildLayoutImage } from './layoutImage'
 import { toast } from '../composables/toast'
 
@@ -23,7 +23,7 @@ function isActive(runId: number): boolean {
   return batchLayout.running && batchLayout.runId === runId
 }
 
-function labelOf(question: Question): string {
+function labelOf(question: QuestionSummary): string {
   const index =
     state.questions.filter((q) => q.paper_id === question.paper_id).findIndex((q) => q.id === question.id) + 1
   return questionTag(paperOf(question)?.subject, index)
@@ -124,8 +124,8 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
     const failed = batchLayout.failed.length
     const ok = processed - failed
     const remain = ids.filter((id) => {
-      const question = state.questions.find((q) => q.id === id)
-      return !!question && !hasContentDoc(question.content)
+      const question = state.questions.find((item) => item.id === id)
+      return !!question && !question.has_content
     }).length
     const head = stopped ? `已停止一键识别：成功 ${ok} 道` : `一键识别完成：成功 ${ok} 道`
     const tail = failed

@@ -1,7 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { repositories } from '../db'
+import { repository } from '../services/repository'
 import type { Region } from '../types'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
@@ -32,9 +32,9 @@ export async function readPdfFile(file: File): Promise<OpenedPdf> {
 export async function getPaperDocument(paperId: number): Promise<PDFDocumentProxy> {
   const cached = docCache.get(paperId)
   if (cached) return cached
-  const stored = await repositories.savedFile(paperId)
+  const stored = await repository.readSource(paperId)
   if (!stored) throw new Error('找不到原始 PDF 文件，请重新导入该试卷')
-  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(stored.data.slice(0)) }).promise
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(stored.slice(0)) }).promise
   docCache.set(paperId, doc)
   return doc
 }

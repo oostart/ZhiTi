@@ -56,19 +56,18 @@ export interface AnswerImageBlock {
 
 export type AnswerBlock = AnswerTextBlock | AnswerImageBlock
 
-export interface Question {
+/** 题目列表用摘要：不含图片字节与题目文档，避免题库全量把图片读进内存 */
+export interface QuestionSummary {
   id: number
   paper_id: number | null
-  /** 题目图片（dataURL，多区域时纵向拼接） */
-  image: string
+  /** 题目图片的媒体引用（media/<uuid>.<ext>），由仓库层按需解析 */
+  image_key: string | null
+  /** 参考答案图片的媒体引用 */
+  answer_image_key: string | null
   regions: Region[]
   /** 题干纯文本（用于搜索、AI 分析与导出兜底） */
   text: string
   answer: string
-  /** 参考答案原图（压缩后的 dataURL）；识别成文字后仍保留备查 */
-  answerImage?: string
-  /** 参考答案结构化块（文字 + 图片），answer 由其派生；旧数据无此字段 */
-  answerBlocks?: AnswerBlock[]
   /** 难度 1-5 */
   difficulty: number
   question_type: string
@@ -76,6 +75,17 @@ export interface Question {
   order: number
   knowledge: string[]
   analysis: string
+  /** 是否已有可导出的题目文档（与 hasContentDoc 同义，列表查询不读 content） */
+  has_content: boolean
+}
+
+export interface Question extends QuestionSummary {
+  /** 题目图片（dataURL，多区域时纵向拼接），按需从媒体文件解析 */
+  image: string
+  /** 参考答案原图（压缩后的 dataURL）；识别成文字后仍保留备查 */
+  answerImage?: string
+  /** 参考答案结构化块（文字 + 图片），answer 由其派生；旧数据无此字段 */
+  answerBlocks?: AnswerBlock[]
   /** 结构化内容；为空表示尚未识别，仍按原图展示 */
   content?: ContentDoc
 }
@@ -99,12 +109,6 @@ export interface AiSettings {
 
 export interface AppSettings {
   ai: AiSettings
-}
-
-export interface StoredFile {
-  paper_id: number
-  name: string
-  data: ArrayBuffer
 }
 
 export interface ExportOptions {

@@ -1,24 +1,47 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod storage;
+mod db;
+mod media;
+mod migrate;
+mod paths;
+mod source_files;
+mod storage_cmd;
+mod store;
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(db::AppState::default())
         .invoke_handler(tauri::generate_handler![
-            storage::storage_state,
-            storage::storage_change_dir,
-            storage::storage_size,
-            storage::storage_open_dir,
-            storage::store_get_all,
-            storage::store_get,
-            storage::store_put,
-            storage::store_remove,
-            storage::store_clear,
-            storage::file_save,
-            storage::file_read,
-            storage::file_remove,
-            storage::write_file_at
+            storage_cmd::storage_state,
+            storage_cmd::storage_migrate,
+            storage_cmd::storage_change_dir,
+            storage_cmd::storage_size,
+            storage_cmd::storage_open_dir,
+            storage_cmd::storage_backup,
+            storage_cmd::db_info,
+            storage_cmd::export_write_file,
+            store::papers_list,
+            store::paper_save,
+            store::paper_remove,
+            store::questions_list,
+            store::question_get,
+            store::question_save,
+            store::question_remove,
+            store::questions_clear,
+            store::knowledge_list,
+            store::knowledge_save,
+            store::knowledge_remove,
+            store::knowledge_clear,
+            store::settings_get,
+            store::settings_set,
+            store::library_clear,
+            media::media_put,
+            media::media_get,
+            media::media_gc,
+            source_files::source_save,
+            source_files::source_read,
+            source_files::source_remove
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

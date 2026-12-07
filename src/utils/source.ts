@@ -1,4 +1,4 @@
-import { repositories } from '../db'
+import { repository } from '../services/repository'
 import type { PaperSourceType, Region } from '../types'
 import {
   cacheDocument,
@@ -91,10 +91,10 @@ export async function getPaperSource(paperId: number): Promise<PaperSource> {
   const cached = sources.get(paperId)
   if (cached) return cached
   const promise = (async () => {
-    const stored = await repositories.savedFile(paperId)
+    const stored = await repository.readSource(paperId)
     if (!stored) throw new Error('找不到原始试卷文件，请重新导入该试卷')
-    if (detectKind(stored.data, stored.name) === 'docx') {
-      return wrapDocx(await renderDocxSource(stored.data))
+    if (detectKind(stored) === 'docx') {
+      return wrapDocx(await renderDocxSource(stored))
     }
     return wrapPdf(paperId, await getPaperDocument(paperId))
   })()
