@@ -51,7 +51,13 @@ function createPage(pageW: number, pageH: number, margin: number): PageState {
   return { canvas, ctx, y: margin, hasContent: false, hasBlock: false }
 }
 
-function drawPageHeader(page: PageState, pageW: number, margin: number, contentW: number, options: ExportOptions): void {
+function drawPageHeader(
+  page: PageState,
+  pageW: number,
+  margin: number,
+  contentW: number,
+  options: ExportOptions
+): void {
   const fontFamily = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif'
   const ctx = page.ctx
   if (options.title.trim()) {
@@ -205,7 +211,17 @@ export async function exportPdf(
         current.ctx.textAlign = 'left'
         current.ctx.fillText(`${i + 1}.`, margin, current.y + 2)
       }
-      current.ctx.drawImage(block.canvas, 0, offset, block.canvas.width, sliceH, x, current.y, block.canvas.width, sliceH)
+      current.ctx.drawImage(
+        block.canvas,
+        0,
+        offset,
+        block.canvas.width,
+        sliceH,
+        x,
+        current.y,
+        block.canvas.width,
+        sliceH
+      )
       current.y += sliceH
       current.hasContent = true
       current.hasBlock = true
@@ -244,9 +260,27 @@ export async function exportPptx(
   if (options.title.trim()) {
     const slide = pptx.addSlide()
     slide.background = { color: 'FFFFFF' }
-    slide.addText(options.title.trim(), { x: 0.6, y: 2.0, w: 8.8, h: 1.2, fontSize: 34, bold: true, color: '0F172A', align: 'center', valign: 'middle' })
+    slide.addText(options.title.trim(), {
+      x: 0.6,
+      y: 2.0,
+      w: 8.8,
+      h: 1.2,
+      fontSize: 34,
+      bold: true,
+      color: '0F172A',
+      align: 'center',
+      valign: 'middle'
+    })
     if (options.subtitle.trim()) {
-      slide.addText(options.subtitle.trim(), { x: 0.6, y: 3.2, w: 8.8, h: 0.6, fontSize: 16, color: '64748B', align: 'center' })
+      slide.addText(options.subtitle.trim(), {
+        x: 0.6,
+        y: 3.2,
+        w: 8.8,
+        h: 0.6,
+        fontSize: 16,
+        color: '64748B',
+        align: 'center'
+      })
     }
     slide.addShape('line', { x: 3.0, y: 3.95, w: 4.0, h: 0, line: { color: 'CBD5E1', width: 1.5 } })
   }
@@ -334,7 +368,9 @@ export async function exportZip(questions: Question[], options: ExportOptions): 
       answer: options.showAnswer ? question.answer : '',
       analysis: question.analysis
     })
-    lines.push(`第 ${i + 1} 题【${question.question_type}｜难度 ${question.difficulty}】${question.knowledge.length ? '｜' + question.knowledge.join('、') : ''}`)
+    lines.push(
+      `第 ${i + 1} 题【${question.question_type}｜难度 ${question.difficulty}】${question.knowledge.length ? '｜' + question.knowledge.join('、') : ''}`
+    )
     lines.push(question.text || '（暂无题干文字）')
     if (options.showAnswer) lines.push(`答案：${question.answer || '（未填写）'}`)
     lines.push('')

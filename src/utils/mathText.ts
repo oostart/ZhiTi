@@ -10,7 +10,10 @@ const LIST_MARKER = /^(\s*(?:[（(]\s*\d{1,2}\s*[）)]|\d{1,2}\s*[）)]|\d{1,2}[
 const CJK_PATTERN = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/
 
 export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+  return value.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string
+  )
 }
 
 function renderFormula(latex: string, display: boolean): string {

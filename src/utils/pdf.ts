@@ -60,7 +60,11 @@ export async function disposeAllDocuments(): Promise<void> {
   await Promise.all(docs.map((doc) => doc.destroy().catch(() => undefined)))
 }
 
-export async function renderPageToCanvas(doc: PDFDocumentProxy, pageNo: number, targetWidth: number): Promise<HTMLCanvasElement> {
+export async function renderPageToCanvas(
+  doc: PDFDocumentProxy,
+  pageNo: number,
+  targetWidth: number
+): Promise<HTMLCanvasElement> {
   const page = await doc.getPage(pageNo)
   const base = page.getViewport({ scale: 1 })
   const scale = Math.min(4, targetWidth / base.width)
@@ -75,7 +79,11 @@ export async function renderPageToCanvas(doc: PDFDocumentProxy, pageNo: number, 
   return canvas
 }
 
-export async function getTextFragments(paperId: number, doc: PDFDocumentProxy, pageNo: number): Promise<TextFragment[]> {
+export async function getTextFragments(
+  paperId: number,
+  doc: PDFDocumentProxy,
+  pageNo: number
+): Promise<TextFragment[]> {
   const key = `${paperId}:${pageNo}`
   const cached = textCache.get(key)
   if (cached) return cached
@@ -108,7 +116,12 @@ function isAsciiWordBoundary(left: string, right: string): boolean {
 function insideFragment(frag: TextFragment, region: Region): boolean {
   const cx = frag.x + frag.w / 2
   const cy = frag.y + frag.h / 2
-  return cx >= region.x - 0.004 && cx <= region.x + region.w + 0.004 && cy >= region.y - 0.004 && cy <= region.y + region.h + 0.004
+  return (
+    cx >= region.x - 0.004 &&
+    cx <= region.x + region.w + 0.004 &&
+    cy >= region.y - 0.004 &&
+    cy <= region.y + region.h + 0.004
+  )
 }
 
 /** 把同一页的文字碎片按区域筛选并还原成按行排列的纯文本 */
@@ -137,7 +150,11 @@ export function fragmentsToRegionText(frags: TextFragment[], region: Region): st
 }
 
 /** 从 PDF 文本层中按区域提取文字（数字版试卷首选） */
-export async function extractTextFromRegions(paperId: number, doc: PDFDocumentProxy, regions: Region[]): Promise<string> {
+export async function extractTextFromRegions(
+  paperId: number,
+  doc: PDFDocumentProxy,
+  regions: Region[]
+): Promise<string> {
   const blocks: string[] = []
   const sorted = [...regions].sort((a, b) => a.page - b.page || a.y - b.y)
   for (const region of sorted) {

@@ -24,7 +24,8 @@ function isActive(runId: number): boolean {
 }
 
 function labelOf(question: Question): string {
-  const index = state.questions.filter((q) => q.paper_id === question.paper_id).findIndex((q) => q.id === question.id) + 1
+  const index =
+    state.questions.filter((q) => q.paper_id === question.paper_id).findIndex((q) => q.id === question.id) + 1
   return questionTag(paperOf(question)?.subject, index)
 }
 
@@ -127,7 +128,9 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
       return !!question && !hasContentDoc(question.content)
     }).length
     const head = stopped ? `已停止一键识别：成功 ${ok} 道` : `一键识别完成：成功 ${ok} 道`
-    const tail = failed ? `，失败 ${failed} 道（${batchLayout.failed.slice(0, 3).join('、')}${failed > 3 ? ' 等' : ''}）` : ''
+    const tail = failed
+      ? `，失败 ${failed} 道（${batchLayout.failed.slice(0, 3).join('、')}${failed > 3 ? ' 等' : ''}）`
+      : ''
     const rest = stopped && remain ? `，还有 ${remain} 道未识别` : ''
     toast(`${head}${tail}${rest}`, failed ? 'warning' : 'success', 6200)
   } finally {

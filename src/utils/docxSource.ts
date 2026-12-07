@@ -58,15 +58,12 @@ function paginate(host: HTMLElement): DocxPage[] {
       sections.push(section)
 
       const boxHeight = parseFloat(computed.minHeight) || origin.getBoundingClientRect().height
-      const usable =
-        boxHeight - (parseFloat(computed.paddingTop) || 0) - (parseFloat(computed.paddingBottom) || 0)
+      const usable = boxHeight - (parseFloat(computed.paddingTop) || 0) - (parseFloat(computed.paddingBottom) || 0)
       return { section, article, usable: Math.max(120, usable), used: 0 }
     }
 
     let page = createPage()
-    const articles = Array.from(origin.children).filter(
-      (child): child is HTMLElement => child.tagName === 'ARTICLE'
-    )
+    const articles = Array.from(origin.children).filter((child): child is HTMLElement => child.tagName === 'ARTICLE')
     for (const originArticle of articles) {
       for (const node of Array.from(originArticle.childNodes)) {
         if (node.nodeType === Node.TEXT_NODE && !node.textContent?.trim()) {
@@ -121,8 +118,7 @@ async function waitForImages(root: HTMLElement): Promise<void> {
 export async function renderDocxSource(bytes: ArrayBuffer): Promise<RenderedDocx> {
   const host = document.createElement('div')
   host.className = 'docx-source-host'
-  host.style.cssText =
-    'position:fixed;left:-20000px;top:0;width:900px;opacity:0;pointer-events:none;z-index:-1;'
+  host.style.cssText = 'position:fixed;left:-20000px;top:0;width:900px;opacity:0;pointer-events:none;z-index:-1;'
   document.body.appendChild(host)
   try {
     const { renderAsync } = await import('docx-preview')

@@ -18,7 +18,10 @@ const props = withDefaults(
 
 const emit = defineEmits<{ (event: 'update:modelValue', value: ContentDoc): void }>()
 
-provide(FIGURE_SOURCE_KEY, computed(() => props.sourceImage))
+provide(
+  FIGURE_SOURCE_KEY,
+  computed(() => props.sourceImage)
+)
 
 const editor = useEditor({
   content: props.modelValue as unknown as JSONContent,

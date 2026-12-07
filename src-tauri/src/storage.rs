@@ -148,7 +148,11 @@ fn has_data(dir: &Path) -> bool {
     ["papers", "questions", "knowledge"].iter().any(|store| {
         let path = dir.join(store);
         fs::read_dir(path)
-            .map(|entries| entries.filter_map(|e| e.ok()).any(|e| e.path().extension().and_then(|x| x.to_str()) == Some("json")))
+            .map(|entries| {
+                entries
+                    .filter_map(|e| e.ok())
+                    .any(|e| e.path().extension().and_then(|x| x.to_str()) == Some("json"))
+            })
             .unwrap_or(false)
     })
 }
@@ -215,7 +219,9 @@ pub fn storage_change_dir(app: AppHandle, new_dir: String) -> Result<StorageStat
             if let Some(source) = current.as_ref().filter(|dir| dir.exists()) {
                 let source_canon = source.canonicalize().unwrap_or_else(|_| source.clone());
                 let target_canon = target.canonicalize().unwrap_or_else(|_| target.clone());
-                if target_canon.starts_with(&source_canon) || source_canon.starts_with(&target_canon) {
+                if target_canon.starts_with(&source_canon)
+                    || source_canon.starts_with(&target_canon)
+                {
                     return Err("新目录不能与当前数据目录互相包含".to_string());
                 }
                 copy_dir_all(source, &target)?;
@@ -307,7 +313,10 @@ pub fn store_put(app: AppHandle, store: String, value: Value) -> Result<i64, Str
         return Ok(0);
     }
 
-    let mut id = object.get("id").and_then(|value| value.as_i64()).unwrap_or(0);
+    let mut id = object
+        .get("id")
+        .and_then(|value| value.as_i64())
+        .unwrap_or(0);
     if id <= 0 {
         id = next_id(&dir);
     }
@@ -333,7 +342,10 @@ pub fn store_clear(app: AppHandle, store: String) -> Result<(), String> {
         fs::remove_file(path).map_err(error)?;
     }
     if store == "files" {
-        for entry in fs::read_dir(&dir).map_err(error)?.filter_map(|entry| entry.ok()) {
+        for entry in fs::read_dir(&dir)
+            .map_err(error)?
+            .filter_map(|entry| entry.ok())
+        {
             let path = entry.path();
             if path.extension().and_then(|ext| ext.to_str()) == Some("pdf") {
                 fs::remove_file(path).map_err(error)?;
@@ -344,7 +356,12 @@ pub fn store_clear(app: AppHandle, store: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn file_save(app: AppHandle, paper_id: i64, name: String, data_base64: String) -> Result<(), String> {
+pub fn file_save(
+    app: AppHandle,
+    paper_id: i64,
+    name: String,
+    data_base64: String,
+) -> Result<(), String> {
     let dir = store_dir(&app, "files")?;
     let bytes = STANDARD
         .decode(data_base64.as_bytes())
@@ -370,7 +387,12 @@ pub fn file_read(app: AppHandle, paper_id: i64) -> Result<Option<FileRecord>, St
     let name = fs::read_to_string(&metadata_path)
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .and_then(|value| value.get("name").and_then(|name| name.as_str()).map(str::to_string))
+        .and_then(|value| {
+            value
+                .get("name")
+                .and_then(|name| name.as_str())
+                .map(str::to_string)
+        })
         .unwrap_or_else(|| format!("试卷{paper_id}.pdf"));
     let bytes = fs::read(&pdf_path).map_err(error)?;
     Ok(Some(FileRecord {

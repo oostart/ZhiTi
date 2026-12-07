@@ -1,9 +1,7 @@
 import type { AiSettings } from '../types'
 import { normalizeNumberedList } from './text'
 
-export type ChatContentPart =
-  | { type: 'text'; text: string }
-  | { type: 'image_url'; image_url: { url: string } }
+export type ChatContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
@@ -73,16 +71,18 @@ export async function chat(config: AiSettings, messages: ChatMessage[], options:
       typeof raw === 'string'
         ? raw
         : Array.isArray(raw)
-          ? raw.map((part: any) => (typeof part === 'string' ? part : part?.text ?? '')).join('')
+          ? raw.map((part: any) => (typeof part === 'string' ? part : (part?.text ?? ''))).join('')
           : ''
     if (!content.trim()) throw new Error('AI 接口未返回内容')
     return content.trim()
   } catch (error) {
     if ((error as Error).name === 'AbortError') {
-      throw new Error(`AI 接口响应超时（${Math.round(timeoutMs / 1000)} 秒），请稍后重试`)
+      throw new Error(`AI 接口响应超时（${Math.round(timeoutMs / 1000)} 秒），请稍后重试`, { cause: error })
     }
     if ((error as Error).message.includes('Failed to fetch')) {
-      throw new Error('无法连接 AI 接口：可能是网络不可达或浏览器跨域限制。桌面版（Tauri）中调用不受此限制')
+      throw new Error('无法连接 AI 接口：可能是网络不可达或浏览器跨域限制。桌面版（Tauri）中调用不受此限制', {
+        cause: error
+      })
     }
     throw error
   } finally {
@@ -91,7 +91,10 @@ export async function chat(config: AiSettings, messages: ChatMessage[], options:
 }
 
 function stripFence(text: string): string {
-  return text.replace(/```(?:json)?/gi, '').replace(/```/g, '').trim()
+  return text
+    .replace(/```(?:json)?/gi, '')
+    .replace(/```/g, '')
+    .trim()
 }
 
 function questionPrompt(subject: string, grade: string, text: string, answerHint?: string): string {
@@ -137,7 +140,10 @@ export async function recommendKnowledge(
     try {
       const parsed = JSON.parse(match[0])
       if (Array.isArray(parsed)) {
-        return parsed.map((x) => String(x).trim()).filter(Boolean).slice(0, 5)
+        return parsed
+          .map((x) => String(x).trim())
+          .filter(Boolean)
+          .slice(0, 5)
       }
     } catch {
       /* fallthrough */
@@ -151,7 +157,10 @@ export async function recommendKnowledge(
 }
 
 /** AI 题目理解：考察模型、应用场景、解题思路 */
-export async function analyzeQuestion(config: AiSettings, question: { text: string; subject: string; grade: string; answer: string }): Promise<string> {
+export async function analyzeQuestion(
+  config: AiSettings,
+  question: { text: string; subject: string; grade: string; answer: string }
+): Promise<string> {
   const content = await chat(
     config,
     [

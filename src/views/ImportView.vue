@@ -67,7 +67,11 @@ async function handleFile(file: File | undefined | null) {
   try {
     const result = await openDocumentFile(file)
     opened.value = result
-    form.title = file.name.replace(/\.(pdf|docx)$/i, '').replace(/[_-]+/g, ' ').trim() || '未命名试卷'
+    form.title =
+      file.name
+        .replace(/\.(pdf|docx)$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .trim() || '未命名试卷'
     toast(`已解析 ${result.pageCount} 页${result.kind === 'docx' ? ' Word' : ' PDF'}，请确认试卷信息`, 'success')
   } catch (error) {
     const message = (error as Error).message || ''
@@ -185,7 +189,10 @@ function formatDate(iso: string): string {
       <div class="hero">
         <div>
           <h1>导入一份试卷</h1>
-          <p>支持 PDF 与 Word（.docx）试卷。系统会解析每一页并生成高清预览，接着用框选把题目切进题库。原始文件保存在本地，可随时继续切割。</p>
+          <p>
+            支持 PDF 与
+            Word（.docx）试卷。系统会解析每一页并生成高清预览，接着用框选把题目切进题库。原始文件保存在本地，可随时继续切割。
+          </p>
         </div>
         <div class="hero-badges">
           <span class="chip"><Wand2 :size="12" /> 智能切割</span>
@@ -204,21 +211,32 @@ function formatDate(iso: string): string {
             @dragleave.prevent="dragging = false"
             @drop.prevent="onDrop"
           >
-            <input ref="fileInput" type="file" accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx" hidden @change="handleFile(($event.target as HTMLInputElement).files?.[0])" />
+            <input
+              ref="fileInput"
+              type="file"
+              accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx"
+              hidden
+              @change="handleFile(($event.target as HTMLInputElement).files?.[0])"
+            />
             <template v-if="!selectedFile">
               <div class="drop-icon"><UploadCloud :size="26" /></div>
               <div class="drop-title">拖拽 PDF / Word 到此处，或点击选择文件</div>
               <div class="hint">支持多页 PDF 与 .docx 试卷（十几页也可），最大 120 MB · 文件仅保存在本机</div>
             </template>
             <template v-else>
-              <div class="drop-icon" :style="{ background: parsing ? '#eef0ff' : '#e7f7f1', color: parsing ? '#4f46e5' : '#059669' }">
+              <div
+                class="drop-icon"
+                :style="{ background: parsing ? '#eef0ff' : '#e7f7f1', color: parsing ? '#4f46e5' : '#059669' }"
+              >
                 <Loader2 v-if="parsing" :size="24" class="spin" />
                 <FileText v-else :size="24" />
               </div>
               <div class="drop-title drop-title-file" :title="selectedFile.name">{{ selectedFile.name }}</div>
               <div class="hint">
                 <template v-if="parsing">正在解析页面…</template>
-                <template v-else-if="opened">{{ fileSizeText }} · {{ opened.pageCount }} 页 · 解析完成，点击可更换文件</template>
+                <template v-else-if="opened"
+                  >{{ fileSizeText }} · {{ opened.pageCount }} 页 · 解析完成，点击可更换文件</template
+                >
                 <template v-else>解析失败，点击重新选择</template>
               </div>
             </template>
@@ -244,7 +262,9 @@ function formatDate(iso: string): string {
                   placeholder="例如：数学"
                   @blur="subjectTouched = true"
                 />
-                <div v-if="subjectMissing && subjectTouched" class="field-error">请填写学科，用于生成「物理1」这样的题目编号</div>
+                <div v-if="subjectMissing && subjectTouched" class="field-error">
+                  请填写学科，用于生成「物理1」这样的题目编号
+                </div>
                 <div v-else class="hint" style="margin-top: 4px">必填，将作为题目编号前缀</div>
               </div>
               <div class="field">
@@ -252,12 +272,19 @@ function formatDate(iso: string): string {
                 <input v-model="form.grade" class="input" placeholder="例如：九年级" />
               </div>
             </div>
-            <button class="btn btn-primary btn-lg" style="width: 100%; margin-top: 6px" :disabled="!canImport" @click="doImport">
+            <button
+              class="btn btn-primary btn-lg"
+              style="width: 100%; margin-top: 6px"
+              :disabled="!canImport"
+              @click="doImport"
+            >
               <Loader2 v-if="importing" :size="16" class="spin" />
               <Scissors v-else :size="16" />
               {{ importing ? '正在导入…' : '导入并开始切割' }}
             </button>
-            <div class="hint" style="margin-top: 10px; text-align: center">导入后可随时回到「题目切割」继续处理同一份试卷</div>
+            <div class="hint" style="margin-top: 10px; text-align: center">
+              导入后可随时回到「题目切割」继续处理同一份试卷
+            </div>
           </div>
         </div>
 
@@ -274,8 +301,8 @@ function formatDate(iso: string): string {
               <div style="flex: 1; min-width: 0">
                 <div class="paper-title" :title="paper.title">{{ paper.title }}</div>
                 <div class="paper-meta">
-                  {{ subjectName(paper.subject) }} · {{ paper.grade }} · {{ paper.year }} 年 · {{ paper.page_count }} 页 ·
-                  {{ questionCount(paper.id) }} 题 · {{ formatDate(paper.created_at) }}
+                  {{ subjectName(paper.subject) }} · {{ paper.grade }} · {{ paper.year }} 年 · {{ paper.page_count }} 页
+                  · {{ questionCount(paper.id) }} 题 · {{ formatDate(paper.created_at) }}
                 </div>
               </div>
               <div class="paper-actions">
@@ -299,8 +326,10 @@ function formatDate(iso: string): string {
     <AppModal v-if="pendingDelete != null" title="删除这份试卷？" @close="pendingDelete = null">
       <template #description>关联的题目也会一并删除，无法恢复。</template>
       <div class="hint">
-        即将删除：<strong>{{ state.papers.find((p) => p.id === pendingDelete)?.title }}</strong>
-        （{{ pendingDelete ? questionCount(pendingDelete) : 0 }} 道题目）
+        即将删除：<strong>{{ state.papers.find((p) => p.id === pendingDelete)?.title }}</strong> （{{
+          pendingDelete ? questionCount(pendingDelete) : 0
+        }}
+        道题目）
       </div>
       <template #actions>
         <button class="btn" @click="pendingDelete = null">取消</button>
@@ -328,7 +357,9 @@ function formatDate(iso: string): string {
             placeholder="例如：数学"
             @blur="editSubjectTouched = true"
           />
-          <div v-if="editSubjectMissing && editSubjectTouched" class="field-error">请填写学科，用于生成「物理1」这样的题目编号</div>
+          <div v-if="editSubjectMissing && editSubjectTouched" class="field-error">
+            请填写学科，用于生成「物理1」这样的题目编号
+          </div>
         </div>
         <div class="field">
           <label class="label">年级</label>

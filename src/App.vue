@@ -50,9 +50,14 @@ const topbar = computed<{ title: string; subtitle: string }>(() => {
         subtitle: `共 ${state.questions.length} 道题 · 来自 ${state.papers.length} 份试卷 · 覆盖 ${new Set(state.questions.flatMap((q) => q.knowledge)).size} 个知识点`
       }
     case 'export':
-      return { title: '题目导出', subtitle: ui.exportIds.length ? `已选择 ${ui.exportIds.length} 道题` : '勾选需要导出的题目，选择排版格式' }
+      return {
+        title: '题目导出',
+        subtitle: ui.exportIds.length ? `已选择 ${ui.exportIds.length} 道题` : '勾选需要导出的题目，选择排版格式'
+      }
     case 'settings':
       return { title: '设置', subtitle: '配置 AI 接口与本地数据' }
+    default:
+      return { title: '', subtitle: '' }
   }
 })
 

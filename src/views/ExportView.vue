@@ -277,16 +277,23 @@ async function exportWithAvailableContent() {
   if (skipped) toast(`已跳过 ${skipped} 道未生成题目文档的题`, 'warning', 4200)
   await runExport(list)
 }
-
 </script>
 
 <template>
   <div class="view">
     <div class="export-main">
       <div class="export-toolbar">
-        <span class="hint">已选 <strong style="color: var(--text)">{{ selectedQuestions.length }}</strong> 道题</span>
+        <span class="hint"
+          >已选 <strong style="color: var(--text)">{{ selectedQuestions.length }}</strong> 道题</span
+        >
         <button class="btn btn-ghost btn-sm" @click="ui.view = 'bank'"><ArrowLeft :size="13" /> 返回题库挑选</button>
-        <button class="btn btn-ghost btn-sm" :disabled="!totalQuestions || ui.exportIds.length === totalQuestions" @click="addAll">全选题库</button>
+        <button
+          class="btn btn-ghost btn-sm"
+          :disabled="!totalQuestions || ui.exportIds.length === totalQuestions"
+          @click="addAll"
+        >
+          全选题库
+        </button>
         <button v-if="ui.exportIds.length" class="btn btn-ghost btn-sm" @click="clearAll">清空</button>
         <div class="toolbar-spacer" />
         <button class="btn btn-sm" :class="{ 'btn-primary': showLibrary }" @click="showLibrary = !showLibrary">
@@ -298,10 +305,20 @@ async function exportWithAvailableContent() {
 
       <div v-if="showLibrary" class="library-panel">
         <div class="search-box" style="width: 100%; max-width: 420px">
-          <Search :size="14" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-3)" />
-          <input v-model="libraryKeyword" class="input" style="padding-left: 30px" placeholder="搜索题干或知识点，快速添加题目…" />
+          <Search
+            :size="14"
+            style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-3)"
+          />
+          <input
+            v-model="libraryKeyword"
+            class="input"
+            style="padding-left: 30px"
+            placeholder="搜索题干或知识点，快速添加题目…"
+          />
         </div>
-        <div v-if="!libraryQuestions.length" class="hint" style="padding: 10px 0">没有可添加的题目，或题库已全部选中。</div>
+        <div v-if="!libraryQuestions.length" class="hint" style="padding: 10px 0">
+          没有可添加的题目，或题库已全部选中。
+        </div>
         <div v-else class="library-grid">
           <div v-for="q in libraryQuestions" :key="q.id" class="library-item">
             <img v-if="q.image" :src="q.image" loading="lazy" />
@@ -350,14 +367,27 @@ async function exportWithAvailableContent() {
                 <div class="row-meta">
                   <span class="badge badge-gray">{{ q.question_type }}</span>
                   <span class="hint" style="font-size: 11px">难度 {{ q.difficulty }}</span>
-                  <span v-if="q.knowledge.length" class="hint" style="font-size: 11px">· {{ q.knowledge.slice(0, 2).join(' / ') }}</span>
+                  <span v-if="q.knowledge.length" class="hint" style="font-size: 11px"
+                    >· {{ q.knowledge.slice(0, 2).join(' / ') }}</span
+                  >
                   <span class="hint" style="font-size: 11px">· {{ paperOf(q)?.title }}</span>
                 </div>
               </div>
               <div class="row-actions">
-                <button class="btn btn-ghost btn-icon" title="上移" :disabled="index === 0" @click="move(index, -1)"><ChevronUp :size="14" /></button>
-                <button class="btn btn-ghost btn-icon" title="下移" :disabled="index === selectedQuestions.length - 1" @click="move(index, 1)"><ChevronDown :size="14" /></button>
-                <button class="btn btn-ghost btn-icon" title="移出" @click="removeQuestion(q.id)"><X :size="14" /></button>
+                <button class="btn btn-ghost btn-icon" title="上移" :disabled="index === 0" @click="move(index, -1)">
+                  <ChevronUp :size="14" />
+                </button>
+                <button
+                  class="btn btn-ghost btn-icon"
+                  title="下移"
+                  :disabled="index === selectedQuestions.length - 1"
+                  @click="move(index, 1)"
+                >
+                  <ChevronDown :size="14" />
+                </button>
+                <button class="btn btn-ghost btn-icon" title="移出" @click="removeQuestion(q.id)">
+                  <X :size="14" />
+                </button>
               </div>
             </div>
           </div>
@@ -393,7 +423,12 @@ async function exportWithAvailableContent() {
       </div>
       <div class="field">
         <label class="label">副标题 / 说明</label>
-        <input v-model="options.subtitle" class="input" placeholder="例如：初三物理 · 第一轮复习" @input="subtitleEdited = true" />
+        <input
+          v-model="options.subtitle"
+          class="input"
+          placeholder="例如：初三物理 · 第一轮复习"
+          @input="subtitleEdited = true"
+        />
       </div>
 
       <div class="switch-row">
@@ -427,13 +462,29 @@ async function exportWithAvailableContent() {
         </div>
         <div class="field">
           <label class="label">页边距 · {{ options.margin }} mm</label>
-          <input v-model.number="options.margin" type="range" min="8" max="30" step="2" style="width: 100%; accent-color: var(--accent)" />
+          <input
+            v-model.number="options.margin"
+            type="range"
+            min="8"
+            max="30"
+            step="2"
+            style="width: 100%; accent-color: var(--accent)"
+          />
         </div>
       </div>
 
       <div class="field">
-        <label class="label">{{ format === 'zip' ? '题目图片宽度' : '题目内容宽度' }} · {{ Math.round(options.scale * 100) }}%</label>
-        <input v-model.number="options.scale" type="range" min="0.6" max="1" step="0.05" style="width: 100%; accent-color: var(--accent)" />
+        <label class="label"
+          >{{ format === 'zip' ? '题目图片宽度' : '题目内容宽度' }} · {{ Math.round(options.scale * 100) }}%</label
+        >
+        <input
+          v-model.number="options.scale"
+          type="range"
+          min="0.6"
+          max="1"
+          step="0.05"
+          style="width: 100%; accent-color: var(--accent)"
+        />
       </div>
 
       <div class="field">
@@ -441,7 +492,12 @@ async function exportWithAvailableContent() {
         <input v-model="options.fileName" class="input" placeholder="默认与标题一致" />
       </div>
 
-      <button class="btn btn-primary btn-lg" style="width: 100%; margin-top: 4px" :disabled="!selectedQuestions.length || exporting" @click="doExport">
+      <button
+        class="btn btn-primary btn-lg"
+        style="width: 100%; margin-top: 4px"
+        :disabled="!selectedQuestions.length || exporting"
+        @click="doExport"
+      >
         <Loader2 v-if="exporting" :size="16" class="spin" />
         <Download v-else :size="16" />
         {{ exporting ? '正在导出…' : `导出 ${selectedQuestions.length} 道题` }}
@@ -457,14 +513,17 @@ async function exportWithAvailableContent() {
       </div>
 
       <div class="hint" style="margin-top: 12px; line-height: 1.7">
-        导出说明：PDF / Word / PPT 按「题目文档」的结构化内容重新排版，ZIP 仍导出题目原图。点击导出会弹出保存位置选择窗口。
+        导出说明：PDF / Word / PPT 按「题目文档」的结构化内容重新排版，ZIP
+        仍导出题目原图。点击导出会弹出保存位置选择窗口。
       </div>
     </aside>
   </div>
 
   <AppModal v-if="missingOpen" title="有题目还没有填写参考答案" :width="640" @close="missingOpen = false">
     <template #description>
-      已勾选「包含参考答案」，以下 {{ missingQuestions.length }} 道题没有答案，导出时会跳过它们的答案。请前往题目文档补充并保存，返回后列表会自动刷新。
+      已勾选「包含参考答案」，以下
+      {{ missingQuestions.length }}
+      道题没有答案，导出时会跳过它们的答案。请前往题目文档补充并保存，返回后列表会自动刷新。
     </template>
 
     <div class="missing-list">
@@ -481,9 +540,7 @@ async function exportWithAvailableContent() {
             <div class="missing-text">{{ q.text || '（暂无题干文字）' }}</div>
             <div class="hint" style="font-size: 11px">{{ q.question_type }} · {{ paperOf(q)?.title }}</div>
           </div>
-          <button class="btn btn-sm" @click="goToQuestion(q)">
-            <ArrowRight :size="12" /> 去查看
-          </button>
+          <button class="btn btn-sm" @click="goToQuestion(q)"><ArrowRight :size="12" /> 去查看</button>
         </div>
         <img v-if="missingPreviewId === q.id && q.image" class="missing-preview" :src="q.image" />
       </div>
@@ -496,8 +553,8 @@ async function exportWithAvailableContent() {
 
   <AppModal v-if="contentMissingOpen" title="有题目还没有生成题目文档" :width="720" @close="contentMissingOpen = false">
     <template #description>
-      已勾选 {{ selectedQuestions.length }} 道题，其中 {{ missingContentQuestions.length }} 道还没有 AI 识别的题目文档。PDF / Word / PPT
-      需要基于题目文档排版，可在下方直接生成，或跳过这些题继续导出。
+      已勾选 {{ selectedQuestions.length }} 道题，其中 {{ missingContentQuestions.length }} 道还没有 AI
+      识别的题目文档。PDF / Word / PPT 需要基于题目文档排版，可在下方直接生成，或跳过这些题继续导出。
     </template>
 
     <div v-if="missingContentQuestions.length" class="content-missing-toolbar">
@@ -627,7 +684,10 @@ async function exportWithAvailableContent() {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 8px;
-  transition: box-shadow 0.15s, border 0.15s, opacity 0.15s;
+  transition:
+    box-shadow 0.15s,
+    border 0.15s,
+    opacity 0.15s;
 }
 .selected-row:hover {
   border-color: #c9cdf5;

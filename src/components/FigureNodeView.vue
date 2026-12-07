@@ -9,7 +9,10 @@ import { FIGURE_SOURCE_KEY } from '../editor/figureContext'
 
 const props = defineProps<NodeViewProps>()
 
-const sourceImage = inject(FIGURE_SOURCE_KEY, computed(() => ''))
+const sourceImage = inject(
+  FIGURE_SOURCE_KEY,
+  computed(() => '')
+)
 
 const width = computed(() => {
   const value = Number(props.node.attrs.width ?? 1) || 1
@@ -225,23 +228,45 @@ onBeforeUnmount(() => {
       </template>
     </div>
     <div v-if="editor.isEditable" class="figure-bar" :class="`is-${align}`">
-      <span class="figure-tag">{{ node.attrs.unresolved ? '待确认图形' : '图形' }} · {{ Math.round(width * 100) }}%</span>
+      <span class="figure-tag"
+        >{{ node.attrs.unresolved ? '待确认图形' : '图形' }} · {{ Math.round(width * 100) }}%</span
+      >
       <div class="figure-tools">
         <div class="figure-align">
-          <button type="button" :class="{ active: align === 'left' }" title="左对齐" @mousedown.prevent @click="setAlign('left')">
+          <button
+            type="button"
+            :class="{ active: align === 'left' }"
+            title="左对齐"
+            @mousedown.prevent
+            @click="setAlign('left')"
+          >
             <AlignLeft :size="13" />
           </button>
-          <button type="button" :class="{ active: align === 'center' }" title="居中" @mousedown.prevent @click="setAlign('center')">
+          <button
+            type="button"
+            :class="{ active: align === 'center' }"
+            title="居中"
+            @mousedown.prevent
+            @click="setAlign('center')"
+          >
             <AlignCenter :size="13" />
           </button>
-          <button type="button" :class="{ active: align === 'right' }" title="右对齐" @mousedown.prevent @click="setAlign('right')">
+          <button
+            type="button"
+            :class="{ active: align === 'right' }"
+            title="右对齐"
+            @mousedown.prevent
+            @click="setAlign('right')"
+          >
             <AlignRight :size="13" />
           </button>
         </div>
         <select class="figure-gap" :value="gap" title="图形上方间距" @change="setGap">
           <option v-for="level in 4" :key="level - 1" :value="level - 1">{{ level - 1 }} 行间距</option>
         </select>
-        <button v-if="sourceImage" type="button" class="figure-crop" @mousedown.prevent @click="openCrop">调整范围</button>
+        <button v-if="sourceImage" type="button" class="figure-crop" @mousedown.prevent @click="openCrop">
+          调整范围
+        </button>
         <button type="button" class="figure-remove" @mousedown.prevent @click="deleteNode?.()">删除</button>
       </div>
     </div>

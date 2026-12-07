@@ -46,7 +46,15 @@ import { requestStopBatchRecognition, startBatchRecognition } from '../utils/bat
 import { mergeContinuationLines } from '../utils/reflow'
 import { answerTag, questionTag } from '../utils/label'
 import { compressImage } from '../utils/image'
-import { DIFFICULTY_LABELS, QUESTION_TYPES, TYPE_BADGE_CLASS, GRADES, type AnswerBlock, type ContentDoc, type Question } from '../types'
+import {
+  DIFFICULTY_LABELS,
+  QUESTION_TYPES,
+  TYPE_BADGE_CLASS,
+  GRADES,
+  type AnswerBlock,
+  type ContentDoc,
+  type Question
+} from '../types'
 
 const keyword = ref(ui.bankKeyword || '')
 const filterSubject = ref('')
@@ -110,27 +118,37 @@ const activePending = computed(() => ui.pendingAnswers.find((item) => item.id ==
 const activePendingIndex = computed(() => {
   const pending = activePending.value
   if (!pending) return 0
-  return ui.pendingAnswers.filter((item) => item.paperId === pending.paperId).findIndex((item) => item.id === pending.id) + 1
+  return (
+    ui.pendingAnswers.filter((item) => item.paperId === pending.paperId).findIndex((item) => item.id === pending.id) + 1
+  )
 })
 const answerPickPaper = computed(() => {
   const pending = activePending.value
-  return pending ? state.papers.find((p) => p.id === pending.paperId) ?? null : null
+  return pending ? (state.papers.find((p) => p.id === pending.paperId) ?? null) : null
 })
 const activePendingLabel = computed(() => answerTag(answerPickPaper.value?.subject, activePendingIndex.value))
 const answerPickTarget = computed(() => state.questions.find((q) => q.id === answerPickTargetId.value) ?? null)
 const answerPickSummary = computed(() => {
   const question = answerPickTarget.value
   if (!question) return ''
-  const line = (question.text || '').split('\n').map((item) => item.trim()).find(Boolean) || '（无题干文字）'
+  const line =
+    (question.text || '')
+      .split('\n')
+      .map((item) => item.trim())
+      .find(Boolean) || '（无题干文字）'
   return `${questionLabelOf(question)} · ${paperOf(question)?.title || '未关联试卷'} · ${line}`
 })
 const answerOverwriteLabel = computed(() =>
   answerOverwriteTarget.value ? questionLabelOf(answerOverwriteTarget.value) : ''
 )
 
-watch(draft, () => {
-  if (!suppressDirty) dirty.value = true
-}, { deep: true })
+watch(
+  draft,
+  () => {
+    if (!suppressDirty) dirty.value = true
+  },
+  { deep: true }
+)
 
 watch(keyword, (value) => {
   ui.bankKeyword = value
@@ -147,7 +165,9 @@ watch(
 
 const years = computed(() => Array.from(new Set(state.papers.map((p) => p.year))).sort((a, b) => b - a))
 const subjectOptions = computed(() =>
-  Array.from(new Set(state.papers.map((p) => p.subject.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+  Array.from(new Set(state.papers.map((p) => p.subject.trim()).filter(Boolean))).sort((a, b) =>
+    a.localeCompare(b, 'zh-CN')
+  )
 )
 const gradeOptions = computed(() => {
   const rank = (grade: string) => {
@@ -158,7 +178,9 @@ const gradeOptions = computed(() => {
     (a, b) => rank(a) - rank(b) || a.localeCompare(b, 'zh-CN')
   )
 })
-const knowledgeOptions = computed(() => Array.from(new Set(state.questions.flatMap((q) => q.knowledge))).sort((a, b) => a.localeCompare(b, 'zh-CN')))
+const knowledgeOptions = computed(() =>
+  Array.from(new Set(state.questions.flatMap((q) => q.knowledge))).sort((a, b) => a.localeCompare(b, 'zh-CN'))
+)
 
 const filtered = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
@@ -172,7 +194,14 @@ const filtered = computed(() => {
     if (filterDifficulty.value && String(q.difficulty) !== filterDifficulty.value) return false
     if (filterKnowledge.value && !q.knowledge.includes(filterKnowledge.value)) return false
     if (kw) {
-      const haystack = [q.text, q.answer, q.question_type, q.knowledge.join(' '), paper?.title ?? '', paper?.subject ?? '']
+      const haystack = [
+        q.text,
+        q.answer,
+        q.question_type,
+        q.knowledge.join(' '),
+        paper?.title ?? '',
+        paper?.subject ?? ''
+      ]
         .join(' ')
         .toLowerCase()
       if (!haystack.includes(kw)) return false
@@ -188,7 +217,16 @@ const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / 
 const paged = computed(() => filtered.value.slice((pageIndex.value - 1) * pageSize, pageIndex.value * pageSize))
 const hasFilters = computed(
   () =>
-    !!(keyword.value || filterSubject.value || filterGrade.value || filterYear.value || filterType.value || filterDifficulty.value || filterKnowledge.value || filterPaper.value)
+    !!(
+      keyword.value ||
+      filterSubject.value ||
+      filterGrade.value ||
+      filterYear.value ||
+      filterType.value ||
+      filterDifficulty.value ||
+      filterKnowledge.value ||
+      filterPaper.value
+    )
 )
 const unrecognizedQuestions = computed(() => filtered.value.filter((q) => !hasContentDoc(q.content)))
 
@@ -205,7 +243,10 @@ watch(gradeOptions, (options) => {
 })
 
 function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+  return text.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string
+  )
 }
 
 function highlight(text: string): string {
@@ -280,7 +321,9 @@ async function openQuestion(question: Question) {
     knowledge: [...question.knowledge],
     regions: [...question.regions],
     content: question.content ? (JSON.parse(JSON.stringify(question.content)) as ContentDoc) : undefined,
-    answerBlocks: question.answerBlocks ? (JSON.parse(JSON.stringify(question.answerBlocks)) as AnswerBlock[]) : undefined
+    answerBlocks: question.answerBlocks
+      ? (JSON.parse(JSON.stringify(question.answerBlocks)) as AnswerBlock[])
+      : undefined
   }
   paperOpen.value = false
   await nextTick()
@@ -479,7 +522,8 @@ async function runAnswerFill(target: Question, pending: PendingAnswer) {
     const targetLabel = questionLabelOf(question)
     const pendingSubject = state.papers.find((p) => p.id === pending.paperId)?.subject
     const pendingNo =
-      ui.pendingAnswers.filter((item) => item.paperId === pending.paperId).findIndex((item) => item.id === pending.id) + 1
+      ui.pendingAnswers.filter((item) => item.paperId === pending.paperId).findIndex((item) => item.id === pending.id) +
+      1
     const pendingLabel = answerTag(pendingSubject, pendingNo)
     removePendingAnswer(pending.id)
     exitAnswerPick()
@@ -526,7 +570,9 @@ function updateAnswer(value: string) {
   if (!draft.value) return
   draft.value.answer = value
   // 手动编辑按纯文本保存：文字在前，原有图片块保留为附图，避免悄悄丢图
-  const figures = (draft.value.answerBlocks ?? []).filter((block): block is AnswerBlock & { type: 'image' } => block.type === 'image')
+  const figures = (draft.value.answerBlocks ?? []).filter(
+    (block): block is AnswerBlock & { type: 'image' } => block.type === 'image'
+  )
   draft.value.answerBlocks = figures.length ? [{ type: 'text', text: value }, ...figures] : undefined
   dirty.value = true
 }
@@ -755,7 +801,9 @@ onBeforeUnmount(() => {
           </select>
           <select v-model="filterDifficulty" class="select filter-select" style="width: 108px">
             <option value="">全部难度</option>
-            <option v-for="(label, level) in DIFFICULTY_LABELS" :key="level" :value="String(level)">{{ level }} · {{ label }}</option>
+            <option v-for="(label, level) in DIFFICULTY_LABELS" :key="level" :value="String(level)">
+              {{ level }} · {{ label }}
+            </option>
           </select>
           <select v-model="filterPaper" class="select filter-select" style="width: 152px">
             <option value="">全部出处</option>
@@ -766,11 +814,21 @@ onBeforeUnmount(() => {
             <option value="new">最新优先</option>
             <option value="difficulty">难度从高到低</option>
           </select>
-          <button v-if="hasFilters" class="btn btn-ghost btn-sm" @click="resetFilters"><RotateCcw :size="12" /> 重置筛选</button>
-          <button class="btn btn-sm btn-ai" :disabled="batchLayout.running || !unrecognizedQuestions.length" @click="startBatchLayout">
+          <button v-if="hasFilters" class="btn btn-ghost btn-sm" @click="resetFilters">
+            <RotateCcw :size="12" /> 重置筛选
+          </button>
+          <button
+            class="btn btn-sm btn-ai"
+            :disabled="batchLayout.running || !unrecognizedQuestions.length"
+            @click="startBatchLayout"
+          >
             <Loader2 v-if="batchLayout.running" :size="12" class="spin" />
             <Sparkles v-else :size="12" />
-            {{ batchLayout.running ? `识别中 ${batchLayout.done}/${batchLayout.total}` : `一键识别 (${unrecognizedQuestions.length})` }}
+            {{
+              batchLayout.running
+                ? `识别中 ${batchLayout.done}/${batchLayout.total}`
+                : `一键识别 (${unrecognizedQuestions.length})`
+            }}
           </button>
           <button v-if="batchLayout.running" class="btn btn-ghost btn-sm" @click="requestStopBatchRecognition">
             <X :size="12" /> 停止
@@ -790,16 +848,22 @@ onBeforeUnmount(() => {
           <span v-if="ui.exportIds.length"> · 已选 {{ ui.exportIds.length }} 道</span>
         </div>
         <div v-if="batchLayout.running" class="hint" style="display: flex; align-items: center; gap: 6px">
-          <Loader2 :size="12" class="spin" /> 正在识别 {{ batchLayout.current || '…' }}（{{ batchLayout.done }}/{{ batchLayout.total }}）
+          <Loader2 :size="12" class="spin" /> 正在识别 {{ batchLayout.current || '…' }}（{{ batchLayout.done }}/{{
+            batchLayout.total
+          }}）
         </div>
-        <div v-else-if="filtered.length" class="hint">第 {{ (pageIndex - 1) * pageSize + 1 }}–{{ Math.min(pageIndex * pageSize, filtered.length) }} 条</div>
+        <div v-else-if="filtered.length" class="hint">
+          第 {{ (pageIndex - 1) * pageSize + 1 }}–{{ Math.min(pageIndex * pageSize, filtered.length) }} 条
+        </div>
       </div>
 
       <div class="bank-content">
         <div v-if="!state.questions.length" class="empty">
           <div class="empty-icon"><Filter :size="24" /></div>
           <div class="empty-title">题库是空的</div>
-          <div class="empty-desc">导入一份 PDF 或 Word 试卷并完成题目切割后，题目会自动进入这里，可检索、编辑与导出。</div>
+          <div class="empty-desc">
+            导入一份 PDF 或 Word 试卷并完成题目切割后，题目会自动进入这里，可检索、编辑与导出。
+          </div>
           <button class="btn btn-primary" @click="ui.view = 'import'">去导入试卷</button>
         </div>
 
@@ -830,14 +894,28 @@ onBeforeUnmount(() => {
               <div class="q-thumb-index">{{ questionLabelOf(question) }}</div>
             </div>
             <div class="q-body">
-              <div class="q-text" v-html="question.text ? highlight(snippet(question.text)) : '<span style=\'color:#a2a9b8\'>（暂无题干文字，可生成题目文档）</span>'"></div>
+              <div
+                class="q-text"
+                v-html="
+                  question.text
+                    ? highlight(snippet(question.text))
+                    : '<span style=\'color:#a2a9b8\'>（暂无题干文字，可生成题目文档）</span>'
+                "
+              ></div>
               <div class="q-meta">
-                <span class="badge" :class="TYPE_BADGE_CLASS[question.question_type] || 'badge-gray'">{{ question.question_type }}</span>
+                <span class="badge" :class="TYPE_BADGE_CLASS[question.question_type] || 'badge-gray'">{{
+                  question.question_type
+                }}</span>
                 <span class="chip" style="height: 20px; font-size: 11px">
                   <Star :size="10" /> 难度 {{ question.difficulty }}
                 </span>
-                <span v-if="question.knowledge.length" class="chip" style="height: 20px; font-size: 11px; max-width: 116px; overflow: hidden; text-overflow: ellipsis">
-                  <Tag :size="10" /> {{ question.knowledge[0] }}{{ question.knowledge.length > 1 ? ` +${question.knowledge.length - 1}` : '' }}
+                <span
+                  v-if="question.knowledge.length"
+                  class="chip"
+                  style="height: 20px; font-size: 11px; max-width: 116px; overflow: hidden; text-overflow: ellipsis"
+                >
+                  <Tag :size="10" /> {{ question.knowledge[0]
+                  }}{{ question.knowledge.length > 1 ? ` +${question.knowledge.length - 1}` : '' }}
                 </span>
                 <span v-if="question.answer.trim()" class="badge badge-amber">已有答案</span>
                 <span
@@ -854,9 +932,17 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="totalPages > 1" class="pager">
-          <button class="btn btn-sm" :disabled="pageIndex <= 1" @click="pageIndex = Math.max(1, pageIndex - 1)"><ChevronLeft :size="13" /> 上一页</button>
+          <button class="btn btn-sm" :disabled="pageIndex <= 1" @click="pageIndex = Math.max(1, pageIndex - 1)">
+            <ChevronLeft :size="13" /> 上一页
+          </button>
           <span class="hint">第 {{ pageIndex }} / {{ totalPages }} 页</span>
-          <button class="btn btn-sm" :disabled="pageIndex >= totalPages" @click="pageIndex = Math.min(totalPages, pageIndex + 1)">下一页 <ChevronRight :size="13" /></button>
+          <button
+            class="btn btn-sm"
+            :disabled="pageIndex >= totalPages"
+            @click="pageIndex = Math.min(totalPages, pageIndex + 1)"
+          >
+            下一页 <ChevronRight :size="13" />
+          </button>
         </div>
       </div>
     </div>
@@ -865,7 +951,9 @@ onBeforeUnmount(() => {
       <div v-if="!draft" class="empty" style="padding: 60px 16px">
         <div class="empty-icon"><Brain :size="22" /></div>
         <div class="empty-title">题目编辑面板</div>
-        <div class="empty-desc">从左侧选择一道题目，可将题目结构化为「文字 + 公式 + 图形」，校对后可在题目文档中完善答案、知识点与解析。</div>
+        <div class="empty-desc">
+          从左侧选择一道题目，可将题目结构化为「文字 + 公式 + 图形」，校对后可在题目文档中完善答案、知识点与解析。
+        </div>
       </div>
 
       <template v-else>
@@ -898,9 +986,7 @@ onBeforeUnmount(() => {
               <template v-else>尚未识别题目文档</template>
             </div>
             <div class="content-toolbar-actions">
-              <button class="btn btn-primary btn-sm" @click="openPaper">
-                <Maximize2 :size="12" /> 打开题目文档
-              </button>
+              <button class="btn btn-primary btn-sm" @click="openPaper"><Maximize2 :size="12" /> 打开题目文档</button>
             </div>
           </div>
 
@@ -925,14 +1011,18 @@ onBeforeUnmount(() => {
           <label class="inspector-attr">
             <span>难度</span>
             <select class="select" :value="draft.difficulty" @change="onDifficultyChange">
-              <option v-for="level in 5" :key="level" :value="level">{{ level }} · {{ DIFFICULTY_LABELS[level] }}</option>
+              <option v-for="level in 5" :key="level" :value="level">
+                {{ level }} · {{ DIFFICULTY_LABELS[level] }}
+              </option>
             </select>
           </label>
         </div>
 
         <div class="editor-actions">
           <button class="btn btn-danger btn-sm" @click="pendingDelete = draft"><Trash2 :size="13" /> 删除题目</button>
-          <span class="hint" style="margin-left: auto"><span class="kbd">Ctrl</span> + <span class="kbd">S</span> 保存</span>
+          <span class="hint" style="margin-left: auto"
+            ><span class="kbd">Ctrl</span> + <span class="kbd">S</span> 保存</span
+          >
         </div>
       </template>
     </aside>
@@ -956,7 +1046,9 @@ onBeforeUnmount(() => {
 
     <AppModal v-if="pendingBatch" title="一键识别未识别的题目？" @close="pendingBatch = false">
       <template #description>
-        将对当前筛选结果中 {{ unrecognizedQuestions.length }} 道未识别题目逐题调用视觉模型生成题目文档，已识别的题目会自动跳过，可随时停止。
+        将对当前筛选结果中
+        {{ unrecognizedQuestions.length }}
+        道未识别题目逐题调用视觉模型生成题目文档，已识别的题目会自动跳过，可随时停止。
       </template>
       <div class="batch-options">
         <label class="batch-option">
@@ -988,7 +1080,9 @@ onBeforeUnmount(() => {
           <span class="answer-pick-source">
             第 {{ activePending.region.page }} 页 · 「{{ answerPickPaper?.title || '已删除的试卷' }}」
           </span>
-          <span v-if="ui.pendingAnswers.length > 1" class="answer-pick-count">共 {{ ui.pendingAnswers.length }} 个答案框待处理</span>
+          <span v-if="ui.pendingAnswers.length > 1" class="answer-pick-count"
+            >共 {{ ui.pendingAnswers.length }} 个答案框待处理</span
+          >
         </div>
         <div v-if="answerPickBusy" class="answer-pick-progress">
           <Loader2 :size="13" class="spin" />
@@ -1001,7 +1095,11 @@ onBeforeUnmount(() => {
       </div>
       <div class="answer-pick-actions">
         <button class="btn btn-ghost btn-sm" :disabled="answerPickBusy" @click="cancelAnswerPick">取消</button>
-        <button class="btn btn-primary btn-sm" :disabled="!answerPickTargetId || answerPickBusy" @click="startAnswerFill">
+        <button
+          class="btn btn-primary btn-sm"
+          :disabled="!answerPickTargetId || answerPickBusy"
+          @click="startAnswerFill"
+        >
           <Loader2 v-if="answerPickBusy" :size="13" class="spin" />
           <Sparkles v-else :size="13" />
           识别并填入
@@ -1010,15 +1108,11 @@ onBeforeUnmount(() => {
     </div>
 
     <AppModal v-if="answerOverwriteTarget" title="覆盖已有答案？" @close="answerOverwriteTarget = null">
-      <template #description>
-        「{{ answerOverwriteLabel }}」已有参考答案，识别结果将覆盖原答案。
-      </template>
+      <template #description> 「{{ answerOverwriteLabel }}」已有参考答案，识别结果将覆盖原答案。 </template>
       <div class="hint">{{ snippet(answerOverwriteTarget.text || '（无题干文字）') }}</div>
       <template #actions>
         <button class="btn" @click="answerOverwriteTarget = null">取消</button>
-        <button class="btn btn-primary" @click="confirmAnswerOverwrite">
-          <Sparkles :size="14" /> 覆盖并识别
-        </button>
+        <button class="btn btn-primary" @click="confirmAnswerOverwrite"><Sparkles :size="14" /> 覆盖并识别</button>
       </template>
     </AppModal>
 
@@ -1097,7 +1191,9 @@ onBeforeUnmount(() => {
   padding: 0 26px 0 31px;
   font-size: 13px;
   outline: none;
-  transition: border 0.15s, box-shadow 0.15s;
+  transition:
+    border 0.15s,
+    box-shadow 0.15s;
 }
 .search-input:focus {
   border-color: #a5a0f5;

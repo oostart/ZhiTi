@@ -1,16 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import {
-  Database,
-  Eye,
-  EyeOff,
-  FolderOpen,
-  Loader2,
-  PlugZap,
-  Save,
-  Sparkles,
-  Trash2
-} from 'lucide-vue-next'
+import { Database, Eye, EyeOff, FolderOpen, Loader2, PlugZap, Save, Sparkles, Trash2 } from 'lucide-vue-next'
 import { isTauri } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import AppModal from '../components/AppModal.vue'
@@ -36,6 +26,11 @@ const providerOptions: { key: 'deepseek' | 'qwen' | 'custom'; label: string }[] 
   { key: 'qwen', label: '通义千问' },
   { key: 'custom', label: '自定义（OpenAI 兼容）' }
 ]
+
+function selectProvider(key: 'deepseek' | 'qwen' | 'custom') {
+  ai.provider = key
+  onProviderChange()
+}
 
 function onProviderChange() {
   if (ai.provider === 'custom') return
@@ -147,7 +142,8 @@ onMounted(() => {
           <div class="card card-pad" style="margin-bottom: 16px">
             <div class="section-title"><Sparkles :size="16" style="color: var(--accent)" /> AI 辅助接口</div>
             <div class="hint" style="margin-bottom: 14px">
-              用于「答案生成」「知识点推荐」「题目理解」以及题目图片的结构化识别。接口采用 OpenAI 兼容格式，密钥只保存在本机数据库中。
+              用于「答案生成」「知识点推荐」「题目理解」以及题目图片的结构化识别。接口采用 OpenAI
+              兼容格式，密钥只保存在本机数据库中。
             </div>
 
             <div class="field">
@@ -158,7 +154,7 @@ onMounted(() => {
                   :key="item.key"
                   style="flex: 1"
                   :class="{ active: ai.provider === item.key }"
-                  @click="ai.provider = item.key; onProviderChange()"
+                  @click="selectProvider(item.key)"
                 >
                   {{ item.label }}
                 </button>
@@ -177,13 +173,25 @@ onMounted(() => {
               </div>
               <div class="field">
                 <label class="label">温度 · {{ ai.temperature.toFixed(2) }}</label>
-                <input v-model.number="ai.temperature" type="range" min="0" max="1" step="0.05" style="width: 100%; accent-color: var(--accent); margin-top: 8px" />
+                <input
+                  v-model.number="ai.temperature"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  style="width: 100%; accent-color: var(--accent); margin-top: 8px"
+                />
               </div>
             </div>
 
             <div class="field">
               <label class="label">视觉模型（识图用）</label>
-              <input v-model="ai.visionModel" class="input" placeholder="如 qwen-vl-max；留空则使用上面的模型" spellcheck="false" />
+              <input
+                v-model="ai.visionModel"
+                class="input"
+                placeholder="如 qwen-vl-max；留空则使用上面的模型"
+                spellcheck="false"
+              />
               <div class="hint" style="margin-top: 4px">
                 结构化识别需要支持图片输入的模型。留空时沿用上面的对话模型，如果该模型不支持识图，识别时会给出提示。
               </div>
@@ -258,7 +266,11 @@ onMounted(() => {
                 <div style="font-size: 12.5px; font-weight: 600">清空题库数据</div>
                 <div class="hint" style="margin-top: 2px">删除全部试卷，题目和知识点（谨慎使用）</div>
               </div>
-              <button class="btn btn-danger btn-sm" :disabled="!state.questions.length && !state.papers.length && !state.knowledge.length" @click="confirmClear = true">
+              <button
+                class="btn btn-danger btn-sm"
+                :disabled="!state.questions.length && !state.papers.length && !state.knowledge.length"
+                @click="confirmClear = true"
+              >
                 <Trash2 :size="13" /> 清空
               </button>
             </div>
@@ -270,7 +282,8 @@ onMounted(() => {
     <AppModal v-if="pendingDir" title="更改数据存放位置？" @close="pendingDir = ''">
       <template #description>切换后会重新加载该目录中的题库数据。</template>
       <div class="hint" style="line-height: 1.8">
-        新目录：<strong style="word-break: break-all">{{ pendingDir }}</strong><br />
+        新目录：<strong style="word-break: break-all">{{ pendingDir }}</strong
+        ><br />
         若新目录为空，当前题库与设置会复制过去；若已有知题数据，则切换并加载该目录，原目录数据保留。
       </div>
       <template #actions>
@@ -285,7 +298,8 @@ onMounted(() => {
     <AppModal v-if="confirmClear" title="清空全部题库数据？" @close="confirmClear = false">
       <template #description>此操作不可撤销，请确认已备份需要的题目和知识点。</template>
       <div class="hint">
-        将删除 {{ state.papers.length }} 份试卷、{{ state.questions.length }} 道题目、{{ state.knowledge.length }} 个知识点及原始试卷文件缓存，AI 设置会保留。
+        将删除 {{ state.papers.length }} 份试卷、{{ state.questions.length }} 道题目、{{ state.knowledge.length }}
+        个知识点及原始试卷文件缓存，AI 设置会保留。
       </div>
       <template #actions>
         <button class="btn" @click="confirmClear = false">取消</button>

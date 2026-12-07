@@ -7,7 +7,7 @@ const STRUCTURAL =
 
 function plainOf(node: ContentNode): string {
   return (node.content ?? [])
-    .map((child) => (child.type === 'text' ? child.text ?? '' : child.type === 'mathInline' ? ' ' : ''))
+    .map((child) => (child.type === 'text' ? (child.text ?? '') : child.type === 'mathInline' ? ' ' : ''))
     .join('')
 }
 

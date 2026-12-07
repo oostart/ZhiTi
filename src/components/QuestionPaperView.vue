@@ -57,7 +57,9 @@ let flashTimer = 0
 const answerHtml = computed(() => renderMathText(normalizeNumberedList(props.answer)))
 const analysisHtml = computed(() => renderMathText(normalizeNumberedList(props.analysis)))
 const figurePreviewStyle = computed(() => (figurePreview.value ? figureStyle(figurePreview.value, true) : {}))
-const answerFigures = computed(() => props.answerBlocks.filter((block): block is AnswerImageBlock => block.type === 'image'))
+const answerFigures = computed(() =>
+  props.answerBlocks.filter((block): block is AnswerImageBlock => block.type === 'image')
+)
 const hasAnswerContent = computed(() => !!props.answer.trim() || props.answerBlocks.length > 0)
 const hasContent = computed(() => hasContentDoc(props.modelValue))
 
@@ -347,7 +349,11 @@ onMounted(() =>
                             class="answer-block-text"
                             v-html="blockHtml(block.text)"
                           />
-                          <div v-else-if="block.type === 'image'" class="answer-figure-row" :style="figureRowStyle(block)">
+                          <div
+                            v-else-if="block.type === 'image'"
+                            class="answer-figure-row"
+                            :style="figureRowStyle(block)"
+                          >
                             <button
                               type="button"
                               class="answer-figure"
@@ -364,7 +370,8 @@ onMounted(() =>
                   </template>
                   <template v-else>
                     <div v-if="answerFigures.length" class="paper-answer-edit-note">
-                      手动编辑按纯文本保存；答案中的 {{ answerFigures.length }} 张图会保留在下方作为附图，图片与文字的原始相对位置可能改变。
+                      手动编辑按纯文本保存；答案中的
+                      {{ answerFigures.length }} 张图会保留在下方作为附图，图片与文字的原始相对位置可能改变。
                     </div>
                     <textarea
                       ref="answerBox"
@@ -435,12 +442,7 @@ onMounted(() =>
               <section class="paper-section">
                 <header class="paper-section-head">
                   <h3 class="paper-section-title">题目理解</h3>
-                  <button
-                    type="button"
-                    class="paper-ai-btn"
-                    :disabled="!!props.aiBusy"
-                    @click="emit('ai', 'analysis')"
-                  >
+                  <button type="button" class="paper-ai-btn" :disabled="!!props.aiBusy" @click="emit('ai', 'analysis')">
                     <Loader2 v-if="props.aiBusy === 'analysis'" :size="12" class="spin" />
                     <Brain v-else :size="12" />
                     {{ props.analysis ? '重新分析' : 'AI 分析' }}
@@ -533,14 +535,18 @@ onMounted(() =>
                   <button type="button" :disabled="props.answerRecognizing" @click="removeAnswerImage">移除</button>
                 </div>
               </div>
-              <div v-else class="paper-answer-empty">
-                还没有答案图片，可点「导入图片」，或在左侧答案区直接粘贴截图
-              </div>
+              <div v-else class="paper-answer-empty">还没有答案图片，可点「导入图片」，或在左侧答案区直接粘贴截图</div>
             </section>
           </aside>
         </div>
 
-        <AppModal v-if="pendingImage" title="用图片替换答案文字？" :width="440" :z-index="95" @close="pendingImage = ''">
+        <AppModal
+          v-if="pendingImage"
+          title="用图片替换答案文字？"
+          :width="440"
+          :z-index="95"
+          @close="pendingImage = ''"
+        >
           <template #description>
             当前参考答案文字会被清空并替换为该图片，之后仍可点「AI 识别答案」转回文字。
           </template>
@@ -933,7 +939,9 @@ onMounted(() =>
   border-radius: 6px;
   background-color: #fff;
   cursor: zoom-in;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 .answer-figure:hover {
   border-color: #a5a0f5;

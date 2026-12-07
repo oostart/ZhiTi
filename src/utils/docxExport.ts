@@ -347,7 +347,9 @@ export async function exportDocx(
         border: {
           top: { color: 'CBD5E1', style: BorderStyle.DASHED, size: 4, space: 4 }
         },
-        children: [new TextRun({ text: '参考答案', bold: true, color: '334155', font: FONT, size: Math.round(baseSize * 0.9) })]
+        children: [
+          new TextRun({ text: '参考答案', bold: true, color: '334155', font: FONT, size: Math.round(baseSize * 0.9) })
+        ]
       })
     ]
 
@@ -374,7 +376,9 @@ export async function exportDocx(
         for (const piece of splitMath(line)) {
           if (piece.type === 'text') {
             if (piece.text) {
-              children.push(new TextRun({ text: piece.text, font: FONT, size: Math.round(baseSize * 0.9), color: '334155' }))
+              children.push(
+                new TextRun({ text: piece.text, font: FONT, size: Math.round(baseSize * 0.9), color: '334155' })
+              )
             }
           } else {
             const run = await mathRun(piece.latex, piece.display, contentWidthPx)
@@ -394,7 +398,14 @@ export async function exportDocx(
       new Paragraph({
         alignment: AlignmentType.CENTER,
         spacing: { after: Math.round(baseSize * PT_TO_TWIPS * 0.5) },
-        children: [new TextRun({ text: options.title.trim(), bold: true, size: 38, font: { ascii: FONT.ascii, eastAsia: '黑体' } })]
+        children: [
+          new TextRun({
+            text: options.title.trim(),
+            bold: true,
+            size: 38,
+            font: { ascii: FONT.ascii, eastAsia: '黑体' }
+          })
+        ]
       })
     )
   }

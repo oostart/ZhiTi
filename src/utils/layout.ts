@@ -161,9 +161,7 @@ function toAnswerBlocks(blocks: LayoutBlock[]): { blocks: AnswerBlock[]; figureC
       block.type === 'math'
         ? `$$${block.latex}$$`
         : block.runs
-            .map((run) =>
-              run.type === 'text' ? run.text : run.display ? `$$${run.latex}$$` : `$${run.latex}$`
-            )
+            .map((run) => (run.type === 'text' ? run.text : run.display ? `$$${run.latex}$$` : `$${run.latex}$`))
             .join('')
     const cleaned = (out.length === 0 ? stripAnswerLabel(text) : text.replace(/\r/g, '')).trim()
     if (cleaned) out.push({ type: 'text', text: cleaned })
@@ -189,7 +187,10 @@ export function answerBlocksToText(blocks: AnswerBlock[]): string {
 }
 
 function extractJson(raw: string): unknown {
-  const cleaned = raw.replace(/```(?:json)?/gi, '').replace(/```/g, '').trim()
+  const cleaned = raw
+    .replace(/```(?:json)?/gi, '')
+    .replace(/```/g, '')
+    .trim()
   try {
     return JSON.parse(cleaned)
   } catch {
@@ -333,10 +334,10 @@ function normalizeWidth(value: unknown): number {
 function styleOf(obj: Record<string, any>, defaults: Partial<LayoutStyle> = {}): LayoutStyle {
   return {
     align: normalizeAlign(obj.align, defaults.align ?? 'left'),
-    indent: obj.indent === undefined ? defaults.indent ?? 0 : normalizeCount(obj.indent, defaults.indent ?? 0),
+    indent: obj.indent === undefined ? (defaults.indent ?? 0) : normalizeCount(obj.indent, defaults.indent ?? 0),
     size: normalizeSize(obj.size, defaults.size ?? 'normal'),
     gapBefore:
-      obj.gapBefore === undefined ? defaults.gapBefore ?? 0 : normalizeCount(obj.gapBefore, defaults.gapBefore ?? 0)
+      obj.gapBefore === undefined ? (defaults.gapBefore ?? 0) : normalizeCount(obj.gapBefore, defaults.gapBefore ?? 0)
   }
 }
 
@@ -419,7 +420,8 @@ function parseBbox(input: unknown): [number, number, number, number] | null {
   }
   if (!values || values.length < 4 || values.some((value) => !Number.isFinite(value))) return null
 
-  let [x, y, w, h] = values
+  const [x, y] = values
+  let [, , w, h] = values
   // 兼容部分模型输出 [x1, y1, x2, y2]
   if (x + w > 1.02 && w <= 1.02 && h <= 1.02) {
     w -= x
@@ -565,7 +567,10 @@ export function docToPlainText(doc: ContentDoc | undefined | null): string {
       lines.push('[图片]')
     }
   }
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  return lines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }
 
 /** 判断题目文档是否包含可导出的有效内容（非空段落、公式或已裁剪图形） */

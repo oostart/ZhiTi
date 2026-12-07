@@ -38,7 +38,10 @@ export async function compressImage(dataUrl: string, maxWidth = 1600, quality = 
 }
 
 /** 从整页 canvas 中裁剪归一化区域 */
-export function cropCanvas(source: HTMLCanvasElement, region: { x: number; y: number; w: number; h: number }): HTMLCanvasElement {
+export function cropCanvas(
+  source: HTMLCanvasElement,
+  region: { x: number; y: number; w: number; h: number }
+): HTMLCanvasElement {
   const sx = Math.max(0, Math.round(region.x * source.width))
   const sy = Math.max(0, Math.round(region.y * source.height))
   const sw = Math.min(source.width - sx, Math.round(region.w * source.width))

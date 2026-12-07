@@ -49,9 +49,7 @@ const pendingBoxesOnPage = computed(() =>
 )
 /** 当前试卷下的待处理答案框（跨视图保存在 store 中，序号按该试卷内的答案框顺序） */
 const paperPendingAnswers = computed(() =>
-  ui.pendingAnswers
-    .filter((item) => item.paperId === ui.activePaperId)
-    .map((item, index) => ({ item, index }))
+  ui.pendingAnswers.filter((item) => item.paperId === ui.activePaperId).map((item, index) => ({ item, index }))
 )
 const pendingAnswersOnPage = computed(() =>
   paperPendingAnswers.value.filter(({ item }) => item.region.page === page.value)
@@ -65,9 +63,7 @@ const displayWidth = computed(() => Math.round(baseWidth.value * zoom.value))
 function questionRegionsOnPage(): { question: Question; index: number; region: Region }[] {
   const list: { question: Question; index: number; region: Region }[] = []
   paperQuestions.value.forEach((question, index) => {
-    question.regions
-      .filter((r) => r.page === page.value)
-      .forEach((region) => list.push({ question, index, region }))
+    question.regions.filter((r) => r.page === page.value).forEach((region) => list.push({ question, index, region }))
   })
   return list
 }
@@ -320,7 +316,8 @@ function selectPendingAnswer(id: number) {
 function dropPendingAnswer(id: number) {
   const item = ui.pendingAnswers.find((answer) => answer.id === id)
   if (!item) return
-  const index = ui.pendingAnswers.filter((answer) => answer.paperId === item.paperId).findIndex((answer) => answer.id === id) + 1
+  const index =
+    ui.pendingAnswers.filter((answer) => answer.paperId === item.paperId).findIndex((answer) => answer.id === id) + 1
   const subject = state.papers.find((p) => p.id === item.paperId)?.subject
   removePendingAnswer(id)
   toast(`已移除「${answerTag(subject, index)}」`, 'info', 2200)
@@ -344,11 +341,7 @@ function pickAnswerTarget() {
     pendingBoxes.value = []
     draftBox.value = null
     ui.view = 'bank'
-    toast(
-      existing ? '该区域已是待处理答案，已设为当前答案框' : '已暂存答案区域，请在题库中选择目标题目',
-      'info',
-      3600
-    )
+    toast(existing ? '该区域已是待处理答案，已设为当前答案框' : '已暂存答案区域，请在题库中选择目标题目', 'info', 3600)
     return
   }
   // 没有新框选时，带着当前（或该试卷最近一个）答案框回题库更换目标题目
@@ -429,13 +422,19 @@ onBeforeUnmount(() => {
         <div class="page-nav">
           <button class="btn btn-icon" :disabled="page <= 1" @click="prevPage"><ChevronLeft :size="15" /></button>
           <span class="page-indicator">{{ page }} / {{ pageCount || 1 }}</span>
-          <button class="btn btn-icon" :disabled="page >= pageCount" @click="nextPage"><ChevronRight :size="15" /></button>
+          <button class="btn btn-icon" :disabled="page >= pageCount" @click="nextPage">
+            <ChevronRight :size="15" />
+          </button>
         </div>
 
         <div class="page-nav">
-          <button class="btn btn-icon" :disabled="zoom <= 0.6" @click="zoom = Math.max(0.6, zoom - 0.2)"><ZoomOut :size="15" /></button>
+          <button class="btn btn-icon" :disabled="zoom <= 0.6" @click="zoom = Math.max(0.6, zoom - 0.2)">
+            <ZoomOut :size="15" />
+          </button>
           <span class="page-indicator" style="min-width: 48px">{{ Math.round(zoom * 100) }}%</span>
-          <button class="btn btn-icon" :disabled="zoom >= 2" @click="zoom = Math.min(2, zoom + 0.2)"><ZoomIn :size="15" /></button>
+          <button class="btn btn-icon" :disabled="zoom >= 2" @click="zoom = Math.min(2, zoom + 0.2)">
+            <ZoomIn :size="15" />
+          </button>
         </div>
 
         <div class="toolbar-spacer" />
@@ -556,7 +555,8 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="cut-statusbar">
-        按住拖动画框可连续圈选多个区域（可跨页），选好后点「创建题目」合成一题；框选单个答案区域后可点「添加答案」到题库中选择目标题目。已暂存的答案框会保留在画布上（虚线 · 学科+序号，如「物理1答案」），完成写入或手动取消才移除。放大后按住空格 + 左键拖动可平移画布。
+        按住拖动画框可连续圈选多个区域（可跨页），选好后点「创建题目」合成一题；框选单个答案区域后可点「添加答案」到题库中选择目标题目。已暂存的答案框会保留在画布上（虚线
+        · 学科+序号，如「物理1答案」），完成写入或手动取消才移除。放大后按住空格 + 左键拖动可平移画布。
       </div>
     </div>
 
@@ -564,7 +564,9 @@ onBeforeUnmount(() => {
       <div class="inspector-head">
         <div>
           <div style="font-size: 13px; font-weight: 650">切割面板</div>
-          <div class="hint">{{ paper ? `${subjectName(paper.subject)} · ${paper.grade} · ${paper.year} 年` : '未选择试卷' }}</div>
+          <div class="hint">
+            {{ paper ? `${subjectName(paper.subject)} · ${paper.grade} · ${paper.year} 年` : '未选择试卷' }}
+          </div>
         </div>
         <span class="badge badge-indigo">{{ paperQuestions.length }} 题</span>
       </div>
@@ -579,11 +581,17 @@ onBeforeUnmount(() => {
               区域 {{ i + 1 }} · 第 {{ box.page }} 页 · 宽 {{ Math.round(box.w * 100) }}% · 高
               {{ Math.round(box.h * 100) }}%
             </span>
-            <button class="btn btn-ghost btn-icon" title="移除该区域" @click="removePending(i)"><Trash2 :size="13" /></button>
+            <button class="btn btn-ghost btn-icon" title="移除该区域" @click="removePending(i)">
+              <Trash2 :size="13" />
+            </button>
           </div>
         </div>
         <div style="display: flex; gap: 7px; flex-wrap: wrap">
-          <button class="btn btn-primary btn-sm" :disabled="generating || !pendingBoxes.length" @click="createFromPending">
+          <button
+            class="btn btn-primary btn-sm"
+            :disabled="generating || !pendingBoxes.length"
+            @click="createFromPending"
+          >
             <Plus :size="13" />
             {{ pendingBoxes.length > 1 ? `创建题目（${pendingBoxes.length} 个区域）` : '创建题目' }}
           </button>
@@ -623,7 +631,9 @@ onBeforeUnmount(() => {
             @click="selectPendingAnswer(entry.item.id)"
           >
             <span class="answer-index">{{ answerTag(paper?.subject, entry.index + 1) }}</span>
-            <span class="answer-meta">第 {{ entry.item.region.page }} 页 · 宽 {{ Math.round(entry.item.region.w * 100) }}%</span>
+            <span class="answer-meta"
+              >第 {{ entry.item.region.page }} 页 · 宽 {{ Math.round(entry.item.region.w * 100) }}%</span
+            >
             <button class="btn btn-ghost btn-icon" title="移除该答案框" @click.stop="dropPendingAnswer(entry.item.id)">
               <Trash2 :size="13" />
             </button>
@@ -675,13 +685,16 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="tip-card">
-        <div style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12px; margin-bottom: 6px">
+        <div
+          style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12px; margin-bottom: 6px"
+        >
           <Layers :size="13" /> 跨页 / 多图题目
         </div>
         <div class="hint">
           1. 框选可连续多次，跨页时翻页继续框选；<br />
           2. 选好后点「创建题目」，所有区域按页码顺序纵向拼接成一题；<br />
-          3. 只框选答案区域时，点「添加答案」会暂存该区域并跳转题库，在题库中点选目标题目即可识别写入答案；答案框以虚线「物理1答案」的形式保留在画布上，写入完成或取消后才移除。
+          3.
+          只框选答案区域时，点「添加答案」会暂存该区域并跳转题库，在题库中点选目标题目即可识别写入答案；答案框以虚线「物理1答案」的形式保留在画布上，写入完成或取消后才移除。
         </div>
       </div>
     </aside>
@@ -824,7 +837,9 @@ onBeforeUnmount(() => {
   border-radius: 2px;
   cursor: pointer;
   pointer-events: auto;
-  transition: border-color 0.15s, background 0.15s;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
 }
 .answer-box:hover {
   background: rgba(245, 158, 11, 0.18);
@@ -1024,7 +1039,9 @@ onBeforeUnmount(() => {
   border: 1px solid #f0e3cc;
   border-radius: 7px;
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 .answer-region-row:hover {
   border-color: #e9c98d;

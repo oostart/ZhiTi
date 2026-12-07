@@ -133,7 +133,18 @@ export const GRADES = [
   '高二',
   '高三'
 ]
-export const QUESTION_TYPES = ['单选题', '多选题', '填空题', '判断题', '解答题', '计算题', '实验题', '阅读理解', '作文题', '其他']
+export const QUESTION_TYPES = [
+  '单选题',
+  '多选题',
+  '填空题',
+  '判断题',
+  '解答题',
+  '计算题',
+  '实验题',
+  '阅读理解',
+  '作文题',
+  '其他'
+]
 
 export const DIFFICULTY_LABELS: Record<number, string> = {
   1: '很容易',

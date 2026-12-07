@@ -38,7 +38,10 @@ function check(source: string): boolean {
 }
 
 function escapeHtml(source: string): string {
-  return source.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] as string)
+  return source.replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] as string
+  )
 }
 
 const failed = computed(() => !check(latex.value))
