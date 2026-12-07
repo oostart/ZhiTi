@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
     "clean": "node scripts/clean.mjs",
+    "clean:webview": "node scripts/clean-webview-cache.mjs",
     "tauri": "tauri"
   },
   "engines": {

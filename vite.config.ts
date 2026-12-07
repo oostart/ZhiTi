@@ -8,8 +8,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     watch: {
-      // 避免监听 cargo 正在写入的构建产物，导致 EBUSY 后开发服务退出
-      ignored: ['**/src-tauri/**']
+      // 避免监听 cargo 正在写入的构建产物，以及编辑器/Agent 原子写入产生的临时目录，
+      // 否则 Windows 上会因文件被锁定触发 EBUSY，导致 Vite 退出、桌面端只剩白屏。
+      ignored: ['**/src-tauri/**', '**/*.tmpdir/**', '**/*.tmpdir', '**/*.tmp', '**/*.swp']
     }
   },
   build: {

@@ -55,6 +55,12 @@ npm run tauri dev    # 桌面端开发运行（唯一的开发形态）
 > 直接在浏览器打开会显示「请在桌面端运行」引导页。调试可使用 WebView2 开发工具
 >（debug 构建右键「检查」或 F12）。
 
+### 开发模式白屏排查
+
+1. 先看 `npm run tauri dev` 的终端：Vite 必须保持运行。如果终端报 `EBUSY` 或已退出，重新执行命令即可（2.2.0 已忽略临时目录，避免编辑器原子写入触发该问题）。
+2. 关闭应用后执行 `npm run clean:webview` 清理 WebView2 的 HTTP 缓存，再重新启动；缓存损坏曾导致页面只显示纯白。
+3. 仍然失败时执行 `npm run clean`（会删除 `dist`、`node_modules/.vite` 与 `src-tauri/target`，含开发数据），再重新安装依赖并构建。
+
 ### 检查与测试
 
 ```bash

@@ -33,6 +33,8 @@
 ### 工程
 
 - 引入 ESLint、Prettier、Vitest 与 GitHub Actions CI；补充布局解析、题干工具、存储仓库契约等单元测试。
+- 修复开发模式白屏：Vite 忽略编辑器/Agent 原子写入产生的 `.tmpdir` 临时目录，避免 Windows 文件锁导致 EBUSY 退出；WebView2 关闭 HTTP 磁盘缓存并新增 `npm run clean:webview` 兜底。
+- 路由懒加载失败时显示可操作的错误页，不再停留在纯白页面。
 - 新增 `npm run clean` 清理构建产物。
 - 版本号统一为 2.2.0；npm 包名统一为 `zhiti`。
 
