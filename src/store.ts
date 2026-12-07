@@ -32,6 +32,9 @@ export interface UiState {
   /** 切割页暂存的答案区域，用于跳转题库选择目标题目 */
   pendingAnswers: PendingAnswer[]
   activePendingAnswerId: number | null
+  /** 全局命令面板与快捷键说明 */
+  paletteOpen: boolean
+  helpOpen: boolean
 }
 
 const defaultSettings: AppSettings = {
@@ -73,7 +76,9 @@ export const ui = reactive<UiState>({
   bankKeyword: '',
   cutPageByPaper: {},
   pendingAnswers: [],
-  activePendingAnswerId: null
+  activePendingAnswerId: null,
+  paletteOpen: false,
+  helpOpen: false
 })
 
 let pendingAnswerSeq = 0

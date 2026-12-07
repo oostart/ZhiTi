@@ -743,12 +743,51 @@ async function confirmDelete() {
   toast('已删除该题目', 'success')
 }
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null
+  if (!element) return false
+  return (
+    element.tagName === 'INPUT' ||
+    element.tagName === 'TEXTAREA' ||
+    element.tagName === 'SELECT' ||
+    element.isContentEditable
+  )
+}
+
+function moveActive(delta: number): void {
+  if (!filtered.value.length) return
+  const index = filtered.value.findIndex((question) => question.id === ui.activeQuestionId)
+  const next = filtered.value[Math.min(filtered.value.length - 1, Math.max(0, index + delta))]
+  if (next) void openQuestion(next)
+}
+
 function onKeydown(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     if (draft.value && ui.view === 'bank') {
       event.preventDefault()
       void saveDraft()
     }
+    return
+  }
+  if (isTypingTarget(event.target)) return
+  if (event.key === 'j' || event.key === 'ArrowDown') {
+    event.preventDefault()
+    moveActive(1)
+    return
+  }
+  if (event.key === 'k' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    moveActive(-1)
+    return
+  }
+  if (event.key === 'x' && ui.activeQuestionId) {
+    event.preventDefault()
+    toggleSelect(ui.activeQuestionId)
+    return
+  }
+  if (event.key === 'Enter' && draft.value) {
+    event.preventDefault()
+    openPaper()
   }
 }
 
@@ -763,6 +802,19 @@ onMounted(async () => {
   await openQuestion(question)
   openPaper()
 })
+
+/** 已停留在题库时，从命令面板再跳转同一道题 */
+watch(
+  () => ui.pendingPaperId,
+  async (pendingId) => {
+    if (pendingId == null) return
+    ui.pendingPaperId = null
+    const question = state.questions.find((q) => q.id === pendingId)
+    if (!question) return
+    await openQuestion(question)
+    openPaper()
+  }
+)
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   if (dirty.value) void flushDraft(true)
