@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -29,9 +29,16 @@ import { buildLayoutImage } from '../utils/layoutImage'
 import { toast } from '../composables/toast'
 import AppModal from '../components/AppModal.vue'
 import QuestionThumb from '../components/QuestionThumb.vue'
+import { useExportPreferences } from '../stores/preferences'
 import type { ExportOptions, Question, QuestionSummary } from '../types'
 
-const format = ref<ExportFormat>('pdf')
+const preferences = useExportPreferences()
+const format = computed({
+  get: () => preferences.format,
+  set: (value: ExportFormat) => {
+    preferences.format = value
+  }
+})
 const exporting = ref(false)
 const exportingLabel = ref('')
 const dragIndex = ref<number | null>(null)
@@ -55,6 +62,28 @@ const options = reactive<ExportOptions>({
   margin: 18,
   scale: 1,
   fileName: ''
+})
+
+// 只记住排版相关设置；标题/副标题/文件名按当前选题自动生成，避免带出上一份试卷的标题。
+onMounted(async () => {
+  await preferences.load()
+  Object.assign(options, preferences.options)
+  watch(format, () => preferences.save())
+  watch(
+    options,
+    () => {
+      Object.assign(preferences.options, {
+        showAnswer: options.showAnswer,
+        onePerPage: options.onePerPage,
+        showNumber: options.showNumber,
+        pageSize: options.pageSize,
+        margin: options.margin,
+        scale: options.scale
+      })
+      preferences.save()
+    },
+    { deep: true }
+  )
 })
 
 const formats: { key: ExportFormat; label: string; desc: string; icon: typeof FileText }[] = [
