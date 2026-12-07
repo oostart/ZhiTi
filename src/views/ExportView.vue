@@ -37,9 +37,8 @@ const exportingLabel = ref('')
 const dragIndex = ref<number | null>(null)
 const showLibrary = ref(false)
 const libraryKeyword = ref('')
-const missingOpen = ref(false)
+const preflightOpen = ref(false)
 const missingPreviewId = ref<number | null>(null)
-const contentMissingOpen = ref(false)
 const contentBusyId = ref<number | null>(null)
 const contentGeneratingAll = ref(false)
 const contentErrors = reactive<Record<number, string>>({})
@@ -89,6 +88,12 @@ const fontAvailable = computed(() => {
   if (typeof document === 'undefined' || !document.fonts) return true
   return document.fonts.check('16px "SimSun"')
 })
+/** PDF / Word / PPT 需要题目文档；ZIP 直接导出原图 */
+const contentRequired = computed(() => format.value !== 'zip')
+const missingAnswerCount = computed(() => (options.showAnswer ? missingQuestions.value.length : 0))
+const needsPreflight = computed(
+  () => (contentRequired.value && missingContentQuestions.value.length > 0) || missingAnswerCount.value > 0
+)
 
 const defaultTitle = computed(() => {
   const papers = new Set(selectedQuestions.value.map((q) => q.paper_id))
@@ -123,16 +128,11 @@ watch(
 
 function toggleAnswers() {
   options.showAnswer = !options.showAnswer
-  if (options.showAnswer) openMissingAnswers()
-}
-
-function openMissingAnswers() {
-  if (!missingQuestions.value.length) return
-  missingOpen.value = true
+  if (options.showAnswer && needsPreflight.value) preflightOpen.value = true
 }
 
 function goToQuestion(question: QuestionSummary) {
-  missingOpen.value = false
+  preflightOpen.value = false
   ui.pendingPaperId = question.id
   ui.activeQuestionId = question.id
   ui.view = 'bank'
@@ -185,8 +185,8 @@ async function doExport() {
     toast('请先选择需要导出的题目', 'warning')
     return
   }
-  if (format.value !== 'zip' && missingContentQuestions.value.length) {
-    contentMissingOpen.value = true
+  if (needsPreflight.value) {
+    preflightOpen.value = true
     return
   }
   await runExport(selectedQuestions.value)
@@ -277,13 +277,15 @@ async function generateAllContent() {
 }
 
 async function exportWithAvailableContent() {
-  const list = selectedQuestions.value.filter((q) => q.has_content)
+  const list = contentRequired.value
+    ? selectedQuestions.value.filter((question) => question.has_content)
+    : selectedQuestions.value
   if (!list.length) {
-    toast('没有已生成题目文档的题目可导出', 'warning')
+    toast('没有可导出的题目', 'warning')
     return
   }
   const skipped = selectedQuestions.value.length - list.length
-  contentMissingOpen.value = false
+  preflightOpen.value = false
   if (skipped) toast(`已跳过 ${skipped} 道未生成题目文档的题`, 'warning', 4200)
   await runExport(list)
 }
@@ -533,84 +535,107 @@ async function exportWithAvailableContent() {
     </aside>
   </div>
 
-  <AppModal v-if="missingOpen" title="有题目还没有填写参考答案" :width="640" @close="missingOpen = false">
+  <AppModal v-if="preflightOpen" title="导出前检查" :width="720" @close="preflightOpen = false">
     <template #description>
-      已勾选「包含参考答案」，以下
-      {{ missingQuestions.length }}
-      道题没有答案，导出时会跳过它们的答案。请前往题目文档补充并保存，返回后列表会自动刷新。
+      已选 {{ selectedQuestions.length }} 道题。PDF / Word / PPT
+      需要题目文档；缺少内容时可在下方生成，或跳过这些题继续导出。
     </template>
 
-    <div class="missing-list">
-      <div v-for="q in missingQuestions" :key="q.id" class="missing-row">
-        <div class="missing-head">
-          <button
-            class="missing-thumb"
-            title="查看题目图片"
-            @click="missingPreviewId = missingPreviewId === q.id ? null : q.id"
-          >
-            <QuestionThumb :question="q" />
-          </button>
-          <div style="flex: 1; min-width: 0">
-            <div class="missing-text">{{ q.text || '（暂无题干文字）' }}</div>
-            <div class="hint" style="font-size: 11px">{{ q.question_type }} · {{ paperOf(q)?.title }}</div>
-          </div>
-          <button class="btn btn-sm" @click="goToQuestion(q)"><ArrowRight :size="12" /> 去查看</button>
-        </div>
-        <QuestionThumb v-if="missingPreviewId === q.id" class="missing-preview" :question="q" />
-      </div>
+    <div v-if="!fontAvailable" class="export-warning">
+      <AlertTriangle :size="13" /> 未检测到宋体，导出版式可能与题目文档预览不同。
     </div>
+
+    <section v-if="contentRequired" class="preflight-section">
+      <div class="preflight-head">
+        <div>
+          <strong>题目文档</strong>
+          <span class="hint" style="margin-left: 6px">
+            {{ missingContentQuestions.length ? `${missingContentQuestions.length} 道未生成` : '全部已生成' }}
+          </span>
+        </div>
+        <button
+          v-if="missingContentQuestions.length"
+          class="btn btn-sm"
+          :disabled="contentBusy"
+          @click="generateAllContent"
+        >
+          <Loader2 v-if="contentGeneratingAll" :size="12" class="spin" />
+          <Sparkles v-else :size="12" /> 全部生成
+        </button>
+      </div>
+
+      <div v-if="!missingContentQuestions.length" class="content-missing-empty">
+        <Check :size="18" /> 所有题目文档已生成，可以继续导出。
+      </div>
+
+      <div v-else class="missing-list">
+        <div v-for="q in missingContentQuestions" :key="q.id" class="missing-row">
+          <div class="missing-head">
+            <button
+              class="missing-thumb"
+              title="查看题目图片"
+              @click="missingPreviewId = missingPreviewId === q.id ? null : q.id"
+            >
+              <QuestionThumb :question="q" />
+            </button>
+            <div style="flex: 1; min-width: 0">
+              <div class="missing-text">{{ q.text || '（暂无题干文字，建议先在题库生成题目文档）' }}</div>
+              <div class="hint" style="font-size: 11px">{{ q.question_type }} · {{ paperOf(q)?.title }}</div>
+              <div v-if="contentErrors[q.id]" class="content-missing-error">{{ contentErrors[q.id] }}</div>
+            </div>
+            <button class="btn btn-sm" :disabled="contentBusy || !q.image_key" @click="generateContent(q)">
+              <Loader2 v-if="contentBusyId === q.id" :size="12" class="spin" />
+              <Sparkles v-else :size="12" /> {{ contentErrors[q.id] ? '重试' : 'AI 生成' }}
+            </button>
+          </div>
+          <QuestionThumb v-if="missingPreviewId === q.id" class="missing-preview" :question="q" />
+        </div>
+      </div>
+    </section>
+
+    <section v-if="options.showAnswer" class="preflight-section">
+      <div class="preflight-head">
+        <div>
+          <strong>参考答案</strong>
+          <span class="hint" style="margin-left: 6px">
+            {{ missingQuestions.length ? `${missingQuestions.length} 道为空，导出时会跳过` : '全部已填写' }}
+          </span>
+        </div>
+      </div>
+
+      <div v-if="!missingQuestions.length" class="content-missing-empty">
+        <Check :size="18" /> 所有题目都有参考答案。
+      </div>
+
+      <div v-else class="missing-list">
+        <div v-for="q in missingQuestions" :key="q.id" class="missing-row">
+          <div class="missing-head">
+            <button
+              class="missing-thumb"
+              title="查看题目图片"
+              @click="missingPreviewId = missingPreviewId === q.id ? null : q.id"
+            >
+              <QuestionThumb :question="q" />
+            </button>
+            <div style="flex: 1; min-width: 0">
+              <div class="missing-text">{{ q.text || '（暂无题干文字）' }}</div>
+              <div class="hint" style="font-size: 11px">{{ q.question_type }} · {{ paperOf(q)?.title }}</div>
+            </div>
+            <button class="btn btn-sm" @click="goToQuestion(q)"><ArrowRight :size="12" /> 去查看</button>
+          </div>
+          <QuestionThumb v-if="missingPreviewId === q.id" class="missing-preview" :question="q" />
+        </div>
+      </div>
+    </section>
 
     <template #actions>
-      <button class="btn" @click="missingOpen = false">关闭</button>
-    </template>
-  </AppModal>
-
-  <AppModal v-if="contentMissingOpen" title="有题目还没有生成题目文档" :width="720" @close="contentMissingOpen = false">
-    <template #description>
-      已勾选 {{ selectedQuestions.length }} 道题，其中 {{ missingContentQuestions.length }} 道还没有 AI
-      识别的题目文档。PDF / Word / PPT 需要基于题目文档排版，可在下方直接生成，或跳过这些题继续导出。
-    </template>
-
-    <div v-if="missingContentQuestions.length" class="content-missing-toolbar">
-      <span class="hint">共 {{ missingContentQuestions.length }} 道待生成</span>
-      <button class="btn btn-sm" :disabled="contentBusy" @click="generateAllContent">
-        <Loader2 v-if="contentGeneratingAll" :size="12" class="spin" />
-        <Sparkles v-else :size="12" /> 全部生成
-      </button>
-    </div>
-
-    <div v-if="!missingContentQuestions.length" class="content-missing-empty">
-      <Check :size="18" /> 所有题目文档已生成，可以继续导出。
-    </div>
-
-    <div v-else class="missing-list">
-      <div v-for="q in missingContentQuestions" :key="q.id" class="missing-row">
-        <div class="missing-head">
-          <button
-            class="missing-thumb"
-            title="查看题目图片"
-            @click="missingPreviewId = missingPreviewId === q.id ? null : q.id"
-          >
-            <QuestionThumb :question="q" />
-          </button>
-          <div style="flex: 1; min-width: 0">
-            <div class="missing-text">{{ q.text || '（暂无题干文字，建议先在题库生成题目文档）' }}</div>
-            <div class="hint" style="font-size: 11px">{{ q.question_type }} · {{ paperOf(q)?.title }}</div>
-            <div v-if="contentErrors[q.id]" class="content-missing-error">{{ contentErrors[q.id] }}</div>
-          </div>
-          <button class="btn btn-sm" :disabled="contentBusy || !q.image_key" @click="generateContent(q)">
-            <Loader2 v-if="contentBusyId === q.id" :size="12" class="spin" />
-            <Sparkles v-else :size="12" /> {{ contentErrors[q.id] ? '重试' : 'AI 生成' }}
-          </button>
-        </div>
-        <QuestionThumb v-if="missingPreviewId === q.id" class="missing-preview" :question="q" />
-      </div>
-    </div>
-
-    <template #actions>
-      <button class="btn" @click="contentMissingOpen = false">取消</button>
+      <button class="btn" @click="preflightOpen = false">取消</button>
       <button class="btn btn-primary" :disabled="contentBusy" @click="exportWithAvailableContent">
-        {{ missingContentQuestions.length ? `跳过 ${missingContentQuestions.length} 道并导出` : '继续导出' }}
+        {{
+          contentRequired && missingContentQuestions.length
+            ? `跳过 ${missingContentQuestions.length} 道并导出`
+            : `继续导出（${selectedQuestions.length} 题）`
+        }}
       </button>
     </template>
   </AppModal>
@@ -925,5 +950,25 @@ async function exportWithAvailableContent() {
   font-size: 11px;
   line-height: 1.5;
   word-break: break-word;
+}
+.preflight-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.preflight-section:first-of-type {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.preflight-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.preflight-head strong {
+  font-size: 13px;
 }
 </style>

@@ -1,21 +1,37 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Database, Eye, EyeOff, FolderOpen, Loader2, PlugZap, Save, Sparkles, Trash2 } from 'lucide-vue-next'
+import {
+  Archive,
+  Database,
+  Eraser,
+  Eye,
+  EyeOff,
+  FolderOpen,
+  Loader2,
+  PlugZap,
+  Save,
+  Sparkles,
+  Trash2
+} from 'lucide-vue-next'
 import { open } from '@tauri-apps/plugin-dialog'
 import AppModal from '../components/AppModal.vue'
 import { reloadStore, saveSettings, security, state, ui } from '../store'
 import { repository } from '../services/repository'
 import { PROVIDER_PRESETS, testConnection } from '../utils/ai'
-import { changeDataDir, getStorageState, openDataDir } from '../utils/storage'
+import { backupData, changeDataDir, getDbInfo, getStorageState, openDataDir, type DbInfo } from '../utils/storage'
 import { toast } from '../composables/toast'
+import { APP_VERSION } from '../constants'
 
 const ai = reactive({ ...state.settings.ai })
 const showKey = ref(false)
 const saving = ref(false)
 const testing = ref(false)
 const dataDir = ref('')
+const dbInfo = ref<DbInfo | null>(null)
 const pendingDir = ref('')
 const applyingDir = ref(false)
+const backingUp = ref(false)
+const cleaning = ref(false)
 const confirmClear = ref(false)
 
 const providerOptions: { key: 'deepseek' | 'qwen' | 'custom'; label: string }[] = [
@@ -80,9 +96,55 @@ async function runTest() {
 
 async function loadStorageInfo() {
   try {
-    dataDir.value = (await getStorageState()).dataDir
+    const info = await getDbInfo()
+    dataDir.value = info.dataDir
+    dbInfo.value = info
+  } catch {
+    try {
+      dataDir.value = (await getStorageState()).dataDir
+    } catch (error) {
+      toast('读取数据目录失败：' + ((error as Error).message || '未知错误'), 'error', 4200)
+    }
+  }
+}
+
+function formatBytes(value: number): string {
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`
+  return `${(value / 1024 / 1024 / 1024).toFixed(2)} GB`
+}
+
+async function backupAll(): Promise<void> {
+  const dir = await open({ directory: true, multiple: false, defaultPath: dataDir.value })
+  if (typeof dir !== 'string') return
+  backingUp.value = true
+  try {
+    const target = await backupData(dir)
+    toast('备份完成：' + target, 'success', 6000)
   } catch (error) {
-    toast('读取数据目录失败：' + ((error as Error).message || '未知错误'), 'error', 4200)
+    toast('备份失败：' + ((error as Error).message || '未知错误'), 'error', 5200)
+  } finally {
+    backingUp.value = false
+  }
+}
+
+async function cleanMedia(): Promise<void> {
+  cleaning.value = true
+  try {
+    const result = await repository.mediaGc()
+    toast(
+      result.removed
+        ? `已清理 ${result.removed} 张无引用图片，释放 ${formatBytes(result.bytes)}`
+        : '没有需要清理的无引用图片',
+      'success',
+      3600
+    )
+    await loadStorageInfo()
+  } catch (error) {
+    toast('清理失败：' + ((error as Error).message || '未知错误'), 'error', 5200)
+  } finally {
+    cleaning.value = false
   }
 }
 
@@ -108,6 +170,7 @@ async function applyDirChange() {
     pendingDir.value = ''
     await reloadStore()
     Object.assign(ai, state.settings.ai)
+    await loadStorageInfo()
     toast('数据目录已切换到：' + info.dataDir, 'success', 4200)
   } catch (error) {
     toast('切换数据目录失败：' + ((error as Error).message || '未知错误'), 'error', 5200)
@@ -121,6 +184,7 @@ async function clearAllData() {
   await reloadStore()
   ui.view = 'import'
   confirmClear.value = false
+  await loadStorageInfo()
   toast('题库数据已清空，AI 设置已保留', 'success', 3000)
 }
 
@@ -242,6 +306,10 @@ onMounted(() => {
                 <div class="stat-label">个知识点</div>
               </div>
             </div>
+            <div v-if="dbInfo" class="data-size-line">
+              数据库 {{ formatBytes(dbInfo.size.db) }} · 图片 {{ formatBytes(dbInfo.size.media) }} · 原始试卷
+              {{ formatBytes(dbInfo.size.files) }}
+            </div>
             <div class="hint" style="margin-top: 10px">
               所有数据保存在本地文件夹中，不上传云端。备份或迁移时直接复制该目录即可。
             </div>
@@ -257,6 +325,18 @@ onMounted(() => {
               </div>
             </div>
             <div class="dir-box">{{ dataDir || '—' }}</div>
+            <div class="data-actions">
+              <button class="btn btn-sm" :disabled="backingUp" @click="backupAll">
+                <Loader2 v-if="backingUp" :size="13" class="spin" />
+                <Archive v-else :size="13" />
+                导出备份
+              </button>
+              <button class="btn btn-sm" :disabled="cleaning" @click="cleanMedia">
+                <Loader2 v-if="cleaning" :size="13" class="spin" />
+                <Eraser v-else :size="13" />
+                清理无用图片
+              </button>
+            </div>
             <div class="divider" />
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
               <div>
@@ -271,6 +351,18 @@ onMounted(() => {
                 <Trash2 :size="13" /> 清空
               </button>
             </div>
+          </div>
+
+          <div class="card card-pad">
+            <div class="section-title"><Sparkles :size="16" style="color: var(--accent)" /> 关于</div>
+            <div class="about-row">
+              <span>版本</span><strong>{{ APP_VERSION }}</strong>
+            </div>
+            <div class="about-row">
+              <span>数据格式</span><strong>v{{ dbInfo?.schemaVersion ?? '—' }}</strong>
+            </div>
+            <div class="about-row"><span>应用标识</span><strong>com.studysi.zhiti</strong></div>
+            <button class="btn btn-sm" style="margin-top: 10px" @click="ui.helpOpen = true">查看快捷键</button>
           </div>
         </div>
       </div>
@@ -341,6 +433,30 @@ onMounted(() => {
 }
 .key-status.warning {
   color: var(--warning);
+}
+.data-size-line {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.data-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.about-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+  border-bottom: 1px dashed var(--border);
+}
+.about-row strong {
+  color: var(--text);
+  font-weight: 550;
 }
 .dir-box {
   margin-top: 8px;
