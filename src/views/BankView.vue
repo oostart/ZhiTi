@@ -234,6 +234,31 @@ const hasFilters = computed(
       filterPaper.value
     )
 )
+const filterOpen = ref(false)
+const activeFilters = computed<{ label: string; clear: () => void }[]>(() => {
+  const chips: { label: string; clear: () => void }[] = []
+  if (keyword.value.trim()) chips.push({ label: `关键词：${keyword.value.trim()}`, clear: () => (keyword.value = '') })
+  if (filterSubject.value)
+    chips.push({ label: `学科：${filterSubject.value}`, clear: () => (filterSubject.value = '') })
+  if (filterGrade.value) chips.push({ label: `年级：${filterGrade.value}`, clear: () => (filterGrade.value = '') })
+  if (filterYear.value) chips.push({ label: `${filterYear.value} 年`, clear: () => (filterYear.value = '') })
+  if (filterType.value) chips.push({ label: `题型：${filterType.value}`, clear: () => (filterType.value = '') })
+  if (filterDifficulty.value) {
+    const level = Number(filterDifficulty.value)
+    chips.push({
+      label: `难度：${level} · ${DIFFICULTY_LABELS[level] ?? ''}`,
+      clear: () => (filterDifficulty.value = '')
+    })
+  }
+  if (filterKnowledge.value) {
+    chips.push({ label: `知识点：${filterKnowledge.value}`, clear: () => (filterKnowledge.value = '') })
+  }
+  if (filterPaper.value) {
+    const paper = state.papers.find((item) => String(item.id) === filterPaper.value)
+    chips.push({ label: `出处：${paper?.title ?? filterPaper.value}`, clear: () => (filterPaper.value = '') })
+  }
+  return chips
+})
 const unrecognizedQuestions = computed(() => filtered.value.filter((q) => !q.has_content))
 
 watch(filtered, () => {
@@ -288,6 +313,7 @@ function resetFilters() {
   filterPaper.value = ''
   sortBy.value = 'order'
   pageIndex.value = 1
+  filterOpen.value = false
 }
 
 function toggleSelect(id: number) {
@@ -822,65 +848,99 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="view" :class="{ 'answer-picking': !!activePending }">
+  <div class="view" :class="{ 'answer-picking': !!activePending, 'has-selection': !!ui.exportIds.length }">
     <div class="bank-main">
       <div class="filter-bar">
         <div class="filter-row">
-          <div class="search-box">
+          <div class="search-box bank-search">
             <Search :size="15" class="search-icon" />
             <input v-model="keyword" class="search-input" placeholder="搜索题干、答案、知识点、试卷标题…" />
             <button v-if="keyword" class="clear-btn" @click="keyword = ''"><X :size="13" /></button>
           </div>
 
-          <select v-model="filterSubject" class="select filter-select">
-            <option value="">全部学科</option>
-            <option v-for="s in subjectOptions" :key="s">{{ s }}</option>
-          </select>
-          <select v-model="filterGrade" class="select filter-select">
-            <option value="">全部年级</option>
-            <option v-for="g in gradeOptions" :key="g">{{ g }}</option>
-          </select>
-          <select v-model="filterYear" class="select filter-select">
-            <option value="">全部年份</option>
-            <option v-for="y in years" :key="y" :value="String(y)">{{ y }} 年</option>
-          </select>
-          <select v-model="filterType" class="select filter-select">
-            <option value="">全部题型</option>
-            <option v-for="t in QUESTION_TYPES" :key="t">{{ t }}</option>
-          </select>
+          <div class="filter-wrap">
+            <button
+              class="btn btn-sm"
+              :class="{ 'btn-primary': filterOpen || activeFilters.length }"
+              @click="filterOpen = !filterOpen"
+            >
+              <Filter :size="13" /> 筛选
+              <span v-if="activeFilters.length" class="filter-count">{{ activeFilters.length }}</span>
+            </button>
 
-          <div class="toolbar-spacer" />
+            <div v-if="filterOpen" class="filter-backdrop" @click="filterOpen = false" />
+            <div v-if="filterOpen" class="filter-popover">
+              <div class="filter-grid">
+                <label class="filter-field">
+                  <span>学科</span>
+                  <select v-model="filterSubject" class="select">
+                    <option value="">全部学科</option>
+                    <option v-for="s in subjectOptions" :key="s">{{ s }}</option>
+                  </select>
+                </label>
+                <label class="filter-field">
+                  <span>年级</span>
+                  <select v-model="filterGrade" class="select">
+                    <option value="">全部年级</option>
+                    <option v-for="g in gradeOptions" :key="g">{{ g }}</option>
+                  </select>
+                </label>
+                <label class="filter-field">
+                  <span>年份</span>
+                  <select v-model="filterYear" class="select">
+                    <option value="">全部年份</option>
+                    <option v-for="y in years" :key="y" :value="String(y)">{{ y }} 年</option>
+                  </select>
+                </label>
+                <label class="filter-field">
+                  <span>题型</span>
+                  <select v-model="filterType" class="select">
+                    <option value="">全部题型</option>
+                    <option v-for="t in QUESTION_TYPES" :key="t">{{ t }}</option>
+                  </select>
+                </label>
+                <label class="filter-field">
+                  <span>难度</span>
+                  <select v-model="filterDifficulty" class="select">
+                    <option value="">全部难度</option>
+                    <option v-for="(label, level) in DIFFICULTY_LABELS" :key="level" :value="String(level)">
+                      {{ level }} · {{ label }}
+                    </option>
+                  </select>
+                </label>
+                <label class="filter-field">
+                  <span>知识点</span>
+                  <select v-model="filterKnowledge" class="select">
+                    <option value="">全部知识点</option>
+                    <option v-for="k in knowledgeOptions" :key="k">{{ k }}</option>
+                  </select>
+                </label>
+                <label class="filter-field filter-field--wide">
+                  <span>出处</span>
+                  <select v-model="filterPaper" class="select">
+                    <option value="">全部出处</option>
+                    <option v-for="p in state.papers" :key="p.id" :value="String(p.id)">{{ p.title }}</option>
+                  </select>
+                </label>
+              </div>
+              <div class="filter-actions">
+                <button class="btn btn-ghost btn-sm" @click="resetFilters"><RotateCcw :size="12" /> 重置全部</button>
+                <button class="btn btn-primary btn-sm" @click="filterOpen = false">完成</button>
+              </div>
+            </div>
+          </div>
 
-          <button class="btn btn-sm" @click="selectAllVisible"><Check :size="13" /> 全选结果</button>
-          <button class="btn btn-primary btn-sm" :disabled="!ui.exportIds.length" @click="goExport">
-            导出所选 {{ ui.exportIds.length ? `(${ui.exportIds.length})` : '' }}
-            <ArrowRight :size="13" />
-          </button>
-        </div>
-
-        <div class="filter-row">
-          <select v-model="filterKnowledge" class="select filter-select" style="width: 126px">
-            <option value="">全部知识点</option>
-            <option v-for="k in knowledgeOptions" :key="k">{{ k }}</option>
-          </select>
-          <select v-model="filterDifficulty" class="select filter-select" style="width: 108px">
-            <option value="">全部难度</option>
-            <option v-for="(label, level) in DIFFICULTY_LABELS" :key="level" :value="String(level)">
-              {{ level }} · {{ label }}
-            </option>
-          </select>
-          <select v-model="filterPaper" class="select filter-select" style="width: 152px">
-            <option value="">全部出处</option>
-            <option v-for="p in state.papers" :key="p.id" :value="String(p.id)">{{ p.title }}</option>
-          </select>
-          <select v-model="sortBy" class="select filter-select" style="width: 116px">
+          <select v-model="sortBy" class="select filter-select" style="width: 126px">
             <option value="order">按录入顺序</option>
             <option value="new">最新优先</option>
             <option value="difficulty">难度从高到低</option>
           </select>
           <button v-if="hasFilters" class="btn btn-ghost btn-sm" @click="resetFilters">
-            <RotateCcw :size="12" /> 重置筛选
+            <RotateCcw :size="12" /> 重置
           </button>
+
+          <div class="toolbar-spacer" />
+
           <button
             class="btn btn-sm btn-ai"
             :disabled="batchLayout.running || !unrecognizedQuestions.length"
@@ -897,12 +957,19 @@ onBeforeUnmount(() => {
           <button v-if="batchLayout.running" class="btn btn-ghost btn-sm" @click="requestStopBatchRecognition">
             <X :size="12" /> 停止
           </button>
+          <button class="btn btn-sm" @click="selectAllVisible"><Check :size="13" /> 全选结果</button>
+          <button class="btn btn-primary btn-sm" :disabled="!ui.exportIds.length" @click="goExport">
+            导出所选 {{ ui.exportIds.length ? `(${ui.exportIds.length})` : '' }}
+            <ArrowRight :size="13" />
+          </button>
+        </div>
 
-          <div class="toolbar-spacer" />
-          <div v-if="ui.exportIds.length" class="selection-chip">
-            已选 <strong>{{ ui.exportIds.length }}</strong> 道题
-            <button class="chip-remove" @click="clearSelection"><X :size="11" /></button>
-          </div>
+        <div v-if="activeFilters.length" class="filter-chips">
+          <button v-for="chip in activeFilters" :key="chip.label" class="filter-chip" @click="chip.clear">
+            {{ chip.label }}
+            <X :size="11" />
+          </button>
+          <button class="filter-clear" @click="resetFilters">清除全部</button>
         </div>
       </div>
 
@@ -911,12 +978,7 @@ onBeforeUnmount(() => {
           共 <strong style="color: var(--text)">{{ filtered.length }}</strong> 道题
           <span v-if="ui.exportIds.length"> · 已选 {{ ui.exportIds.length }} 道</span>
         </div>
-        <div v-if="batchLayout.running" class="hint" style="display: flex; align-items: center; gap: 6px">
-          <Loader2 :size="12" class="spin" /> 正在识别 {{ batchLayout.current || '…' }}（{{ batchLayout.done }}/{{
-            batchLayout.total
-          }}）
-        </div>
-        <div v-else-if="filtered.length" class="hint">
+        <div v-if="filtered.length" class="hint">
           第 {{ (pageIndex - 1) * pageSize + 1 }}–{{ Math.min(pageIndex * pageSize, filtered.length) }} 条
         </div>
       </div>
@@ -1009,6 +1071,15 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
+
+      <div v-if="ui.exportIds.length" class="selection-bar">
+        <span class="selection-count"
+          >已选 <strong>{{ ui.exportIds.length }}</strong> 道题</span
+        >
+        <button class="btn btn-ghost btn-sm" @click="selectAllVisible">全选结果</button>
+        <button class="btn btn-ghost btn-sm" @click="clearSelection">清除</button>
+        <button class="btn btn-primary btn-sm" @click="goExport">导出所选 <ArrowRight :size="13" /></button>
+      </div>
     </div>
 
     <aside class="inspector">
@@ -1033,6 +1104,13 @@ onBeforeUnmount(() => {
             <Loader2 v-if="saving" :size="12" class="spin" />
             <Save v-else :size="12" /> 保存
           </button>
+        </div>
+
+        <div class="inspector-status">
+          <span class="status-pill" :class="hasDraftContent ? 'ok' : 'warn'">题目文档</span>
+          <span class="status-pill" :class="draft.answer.trim() ? 'ok' : 'warn'">参考答案</span>
+          <span class="status-pill" :class="draft.analysis.trim() ? 'ok' : 'warn'">题目理解</span>
+          <span class="status-pill" :class="draft.knowledge.length ? 'ok' : 'warn'">知识点</span>
         </div>
 
         <div class="content-pane">
@@ -1641,5 +1719,140 @@ onBeforeUnmount(() => {
 }
 .spin {
   animation: spin 0.8s linear infinite;
+}
+.bank-main {
+  position: relative;
+}
+.bank-search {
+  width: 300px;
+  flex-shrink: 1;
+  min-width: 180px;
+}
+.filter-wrap {
+  position: relative;
+}
+.filter-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  margin-left: 2px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9.5px;
+  display: inline-grid;
+  place-items: center;
+}
+.filter-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+.filter-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  z-index: 21;
+  width: min(560px, calc(100vw - 40px));
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+}
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.filter-field--wide {
+  grid-column: span 2;
+}
+.filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--border);
+}
+.filter-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid #d9def0;
+  border-radius: 12px;
+  background: #f6f7ff;
+  color: var(--accent);
+  font-size: 11.5px;
+}
+.filter-clear {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.selection-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: var(--shadow-lg);
+  white-space: nowrap;
+}
+.selection-count {
+  padding-right: 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.has-selection .bank-content {
+  padding-bottom: 64px;
+}
+.inspector-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0 10px;
+}
+.status-pill {
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 10.5px;
+}
+.status-pill.ok {
+  border-color: transparent;
+  background: var(--success-soft);
+  color: var(--success);
+}
+.status-pill.warn {
+  border-color: transparent;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 </style>
