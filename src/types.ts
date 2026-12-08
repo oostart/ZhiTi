@@ -74,12 +74,13 @@ export interface QuestionSummary {
   created_at: string
   order: number
   knowledge: string[]
-  analysis: string
   /** 是否已有可导出的题目文档（与 hasContentDoc 同义，列表查询不读 content） */
   has_content: boolean
 }
 
 export interface Question extends QuestionSummary {
+  /** AI 题目理解；仅详情返回，列表摘要不含此长文本 */
+  analysis: string
   /** 题目图片（dataURL，多区域时纵向拼接），按需从媒体文件解析 */
   image: string
   /** 参考答案原图（压缩后的 dataURL）；识别成文字后仍保留备查 */

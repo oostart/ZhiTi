@@ -25,7 +25,7 @@ const canvasContext = () => ({
 if (typeof HTMLCanvasElement !== 'undefined') {
   HTMLCanvasElement.prototype.getContext = function getContext() {
     return canvasContext() as unknown as CanvasRenderingContext2D
-  } as typeof HTMLCanvasElement.prototype.getContext
+  } as unknown as typeof HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.toDataURL = function toDataURL() {
     return 'data:image/jpeg;base64,AAAA'
   }

@@ -23,3 +23,11 @@ tempfile = "3"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+
+# 发布二进制瘦身与启动优化：薄 LTO + 单 codegen unit + 去符号；
+# panic=abort 去掉 unwind 表（应用无 catch_unwind 依赖）
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

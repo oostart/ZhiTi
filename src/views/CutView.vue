@@ -19,6 +19,7 @@ import { getPaperSource, type PaperSource } from '../utils/source'
 import { addPendingAnswer, createQuestion, deleteQuestion, removePendingAnswer, state, ui } from '../store'
 import { toast } from '../composables/toast'
 import { guessQuestionType } from '../utils/questionType'
+import { isTypingTarget } from '../utils/dom'
 import { answerTag, questionTag, subjectName } from '../utils/label'
 import type { Question, QuestionSummary, Region } from '../types'
 import QuestionThumb from '../components/QuestionThumb.vue'
@@ -214,13 +215,6 @@ function onStagePointerUp(event: PointerEvent) {
   }
 }
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  const element = target as HTMLElement | null
-  if (!element) return false
-  const tag = element.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable
-}
-
 function onKeyDown(event: KeyboardEvent) {
   if (event.code !== 'Space') return
   if (isTypingTarget(event.target)) return
@@ -263,11 +257,14 @@ async function buildImage(regions: Region[]): Promise<string> {
 }
 
 async function saveRegions(regions: Region[]): Promise<Question | null> {
-  if (!ui.activePaperId || !doc.value) return null
+  // 生成耗时数秒：入口快照试卷与文档，期间切换试卷也不会把题目挂错卷
+  const paperId = ui.activePaperId
+  const source = doc.value
+  if (!paperId || !source) return null
   const image = await buildImage(regions)
-  const text = await doc.value.extractText(regions)
+  const text = await source.extractText(regions)
   return await createQuestion({
-    paper_id: ui.activePaperId,
+    paper_id: paperId,
     image,
     regions,
     text,
@@ -278,15 +275,16 @@ async function saveRegions(regions: Region[]): Promise<Question | null> {
 
 async function createFromPending() {
   if (!pendingBoxes.value.length) return
+  const subject = paper.value?.subject
   generating.value = true
   try {
     const created = await saveRegions([...pendingBoxes.value])
     pendingBoxes.value = []
     draftBox.value = null
     if (!created) return
-    const count = state.questions.filter((q) => q.paper_id === ui.activePaperId).length
+    const count = state.questions.filter((q) => q.paper_id === created.paper_id).length
     const regionCount = created.regions.length
-    const label = questionTag(paper.value?.subject, count)
+    const label = questionTag(subject, count)
     if (!created.text.trim()) toast('已生成题目。该页可能是扫描件，文本层为空，可在题库中生成题目文档', 'warning', 4200)
     else if (regionCount > 1) toast(`已生成「${label}」，含 ${regionCount} 个区域`, 'success')
     else toast(`已生成「${label}」`, 'success')

@@ -7,7 +7,7 @@ fn entry() -> Result<Entry, String> {
     Entry::new(SERVICE, ACCOUNT).map_err(|error| format!("无法访问系统凭据管理器：{error}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn secret_ai_key_get() -> Result<Option<String>, String> {
     match entry()?.get_password() {
         Ok(value) => Ok(Some(value)),
@@ -16,7 +16,7 @@ pub fn secret_ai_key_get() -> Result<Option<String>, String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn secret_ai_key_set(value: String) -> Result<(), String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
@@ -27,7 +27,7 @@ pub fn secret_ai_key_set(value: String) -> Result<(), String> {
         .map_err(|error| format!("保存系统凭据失败：{error}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn secret_ai_key_delete() -> Result<(), String> {
     match entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),

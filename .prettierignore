@@ -8,3 +8,4 @@ src-tauri/
 public/
 package-lock.json
 *.md
+src/assets/katex.woff2.min.css

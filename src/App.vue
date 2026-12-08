@@ -11,6 +11,7 @@ import { initStore, PENDING_ANSWER_FLAG, state, ui, type ViewKey } from './store
 import { changeDataDir, getStorageState, migrateData } from './utils/storage'
 import { toast } from './composables/toast'
 import { subjectName } from './utils/label'
+import { isTypingTarget } from './utils/dom'
 import logoUrl from './assets/logo.png'
 
 const route = useRoute()
@@ -129,17 +130,6 @@ watch(
     if (route.path !== target) void router.push(target)
   }
 )
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  const element = target as HTMLElement | null
-  if (!element) return false
-  return (
-    element.tagName === 'INPUT' ||
-    element.tagName === 'TEXTAREA' ||
-    element.tagName === 'SELECT' ||
-    element.isContentEditable
-  )
-}
 
 function onKeydown(event: KeyboardEvent): void {
   const modifier = event.ctrlKey || event.metaKey

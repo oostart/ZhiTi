@@ -1,6 +1,6 @@
 import { createApp, nextTick, type App } from 'vue'
-import 'katex/dist/katex.min.css'
-import { getFontEmbedCSS, toSvg } from 'html-to-image'
+import '../assets/katex.woff2.min.css'
+import { loadHtmlToImage } from './htmlToImage'
 import ContentEditor from '../components/ContentEditor.vue'
 import type { ContentDoc, ContentNode, ExportOptions, Question } from '../types'
 import { PAPER_FONT_FAMILY } from '../constants'
@@ -316,11 +316,13 @@ function fontCssKey(root: HTMLElement): string {
   return families.size ? Array.from(families).sort().join('|') : ''
 }
 
-async function fontEmbedCss(root: HTMLElement): Promise<string> {
+/** 公式字体内联 CSS（按字体家族缓存）；docxExport 共用，避免逐公式重复抓取字体 */
+export async function fontEmbedCss(root: HTMLElement): Promise<string> {
   const key = fontCssKey(root)
   if (!key) return ''
   const cached = fontCssCache.get(key)
   if (cached) return cached
+  const { getFontEmbedCSS } = await loadHtmlToImage()
   const task = withTimeout(
     getFontEmbedCSS(root, { preferredFontFormat: 'woff2' }),
     FONT_EMBED_MS,
@@ -333,6 +335,7 @@ async function fontEmbedCss(root: HTMLElement): Promise<string> {
 /** 用 SVG 渲染结果生成 canvas；不用 html-to-image 的 toCanvas，避免其 decode 异常导致永不返回 */
 async function captureCanvas(root: HTMLElement): Promise<HTMLCanvasElement> {
   const fontEmbedCSS = await fontEmbedCss(root)
+  const { toSvg } = await loadHtmlToImage()
   const svg = await toSvg(root, {
     fontEmbedCSS,
     preferredFontFormat: 'woff2',

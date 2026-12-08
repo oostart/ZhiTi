@@ -23,6 +23,18 @@ import { toast } from '../composables/toast'
 import { APP_VERSION } from '../constants'
 
 const ai = reactive({ ...state.settings.ai })
+
+/** 非 https 的远端地址会明文发送密钥：设置页即时提示（本机回环的本地模型除外） */
+const baseUrlInsecure = computed(() => {
+  try {
+    const url = new URL(ai.baseUrl.trim())
+    if (url.protocol === 'https:') return false
+    if (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname)) return false
+    return true
+  } catch {
+    return false
+  }
+})
 const showKey = ref(false)
 const saving = ref(false)
 const testing = ref(false)
@@ -223,6 +235,9 @@ onMounted(() => {
             <div class="field">
               <label class="label">接口地址 Base URL</label>
               <input v-model="ai.baseUrl" class="input" placeholder="https://api.deepseek.com/v1" spellcheck="false" />
+              <div v-if="baseUrlInsecure" class="hint" style="color: #dc2626; margin-top: 6px">
+                当前地址不是 https，API 密钥将明文传输，已被禁止发送。请改用 https（本机 localhost 服务除外）。
+              </div>
             </div>
 
             <div class="row-2">

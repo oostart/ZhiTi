@@ -1,10 +1,22 @@
-import * as pdfjsLib from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { repository } from '../services/repository'
 import type { Region } from '../types'
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
+type PdfjsModule = typeof import('pdfjs-dist')
+let pdfjsPending: Promise<PdfjsModule> | null = null
+
+/** 按需加载 pdfjs（含 worker 地址）：启动时未打开 PDF 就不付出解析库的加载成本 */
+function loadPdfjs(): Promise<PdfjsModule> {
+  if (!pdfjsPending) {
+    pdfjsPending = Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]).then(
+      ([pdfjsLib, worker]) => {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = worker.default
+        return pdfjsLib
+      }
+    )
+  }
+  return pdfjsPending
+}
 
 const docCache = new Map<number, PDFDocumentProxy>()
 const textCache = new Map<string, TextFragment[]>()
@@ -25,6 +37,7 @@ export interface OpenedPdf {
 
 export async function readPdfFile(file: File): Promise<OpenedPdf> {
   const bytes = await file.arrayBuffer()
+  const pdfjsLib = await loadPdfjs()
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise
   return { doc, pageCount: doc.numPages, bytes }
 }
@@ -34,6 +47,7 @@ export async function getPaperDocument(paperId: number): Promise<PDFDocumentProx
   if (cached) return cached
   const stored = await repository.readSource(paperId)
   if (!stored) throw new Error('找不到原始 PDF 文件，请重新导入该试卷')
+  const pdfjsLib = await loadPdfjs()
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(stored.slice(0)) }).promise
   docCache.set(paperId, doc)
   return doc
@@ -87,6 +101,7 @@ export async function getTextFragments(
   const key = `${paperId}:${pageNo}`
   const cached = textCache.get(key)
   if (cached) return cached
+  const pdfjsLib = await loadPdfjs()
   const page = await doc.getPage(pageNo)
   const viewport = page.getViewport({ scale: 1 })
   const content = await page.getTextContent()

@@ -28,10 +28,25 @@ export const PROVIDER_PRESETS: Record<
   }
 }
 
+/** 密钥走 Authorization 头：禁止发往明文 http 远端，仅放行 https 与本机回环地址（本地模型） */
+function assertSafeBaseUrl(baseUrl: string): void {
+  let url: URL
+  try {
+    url = new URL(baseUrl)
+  } catch {
+    throw new Error('AI 接口地址无效，请在「设置」中检查 Base URL')
+  }
+  if (url.protocol === 'https:') return
+  const isLoopback = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname)
+  if (url.protocol === 'http:' && isLoopback) return
+  throw new Error('为保护 API 密钥，AI 接口地址必须使用 https（本机 localhost 服务除外）')
+}
+
 /** 通用对话请求，content 支持纯文本或 OpenAI 多模态数组（文字 + 图片） */
 export async function chat(config: AiSettings, messages: ChatMessage[], options: ChatOptions = {}): Promise<string> {
   if (!config.apiKey) throw new Error('尚未配置 API 密钥，请先在「设置」中填写 AI 接口信息')
   const baseUrl = config.baseUrl.replace(/\/+$/, '')
+  assertSafeBaseUrl(baseUrl)
   const timeoutMs = options.timeoutMs ?? 45000
   const usesVision = messages.some(
     (message) => Array.isArray(message.content) && message.content.some((part) => part.type === 'image_url')

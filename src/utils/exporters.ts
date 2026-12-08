@@ -1,6 +1,5 @@
-import { PDFDocument } from 'pdf-lib'
-import JSZip from 'jszip'
-import PptxGenJS from 'pptxgenjs'
+// pdf-lib / pptxgenjs / jszip 体积大且只在对应格式导出时用到：
+// 在各自分支内动态 import，避免进入导出页就一次性加载三种格式的重库
 import type { ExportOptions, Question } from '../types'
 import { createTextCanvas, dataUrlToBytes, loadImage, mimeOf, sanitizeFileName } from './image'
 import { renderQuestionBlock } from './contentRender'
@@ -162,6 +161,7 @@ export async function exportPdf(
   const blockWidth = Math.max(1, Math.round((contentW - gutter) * clamp(options.scale, 0.4, 1)))
   const baseFontPx = ptToPx(CONTENT_PT)
 
+  const { PDFDocument } = await import('pdf-lib')
   const pdf = await PDFDocument.create()
   pdf.setTitle(options.title || '试卷')
   pdf.setCreator('知题')
@@ -256,6 +256,7 @@ export async function exportPptx(
   options: ExportOptions,
   onProgress?: (progress: ExportProgress) => void
 ): Promise<ExportResult> {
+  const { default: PptxGenJS } = await import('pptxgenjs')
   const pptx = new PptxGenJS()
   pptx.layout = 'LAYOUT_16x9'
   pptx.title = options.title || '试卷'
@@ -350,6 +351,7 @@ export async function exportPptx(
 }
 
 export async function exportZip(questions: Question[], options: ExportOptions): Promise<ExportResult> {
+  const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
   const manifest: Record<string, unknown>[] = []
   const lines: string[] = [options.title || '题目素材包', '']

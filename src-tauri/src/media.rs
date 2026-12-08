@@ -1,12 +1,13 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Serialize;
 use tauri::ipc::Response;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::db::{self, AppState};
 use crate::paths;
@@ -80,7 +81,7 @@ pub fn media_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
     Ok(media_dir(app).join(key))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn media_put(
     app: AppHandle,
     _state: State<'_, AppState>,
@@ -93,7 +94,7 @@ pub fn media_put(
     write_media(&media_dir(&app), &mime, &bytes)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn media_get(
     app: AppHandle,
     _state: State<'_, AppState>,
@@ -142,9 +143,24 @@ pub fn referenced_keys(state: &AppState) -> Result<HashSet<String>, String> {
     Ok(keys)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn media_gc(app: AppHandle, state: State<'_, AppState>) -> Result<GcReport, String> {
     gc(&app, &state)
+}
+
+/// 延迟合并 GC：删除题目/试卷后不再每次立即全表扫描 + 目录遍历，
+/// 5 秒窗口内的多次删除合并为一次清理；设置页仍可手动触发 media_gc。
+pub fn schedule_gc(app: &AppHandle, state: &AppState) {
+    if state.gc_pending.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(5));
+        let state = handle.state::<AppState>();
+        state.gc_pending.store(false, Ordering::SeqCst);
+        let _ = gc(&handle, &state);
+    });
 }
 
 pub fn gc(app: &AppHandle, state: &AppState) -> Result<GcReport, String> {
@@ -169,7 +185,9 @@ pub fn gc(app: &AppHandle, state: &AppState) -> Result<GcReport, String> {
         let Some(name) = path.file_name().and_then(|value| value.to_str()) else {
             continue;
         };
-        if !is_valid_key(name) || references.contains(name) {
+        // 写入失败遗留的 {key}.tmp 孤儿文件一并回收
+        let is_tmp = name.ends_with(".tmp");
+        if references.contains(name) || (!is_valid_key(name) && !is_tmp) {
             continue;
         }
         // 刚写入的图片可能还没落库，保留一小时避免误删

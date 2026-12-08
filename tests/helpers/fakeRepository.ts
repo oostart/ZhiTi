@@ -4,6 +4,7 @@ import type { Repository, SavedQuestionKeys } from '../../src/services/repositor
 function summaryOf(question: Question): QuestionSummary {
   const {
     image: _image,
+    analysis: _analysis,
     answerImage: _answerImage,
     answerBlocks: _answerBlocks,
     content: _content,

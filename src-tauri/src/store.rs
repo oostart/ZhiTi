@@ -24,6 +24,7 @@ pub struct Paper {
     pub source_type: String,
 }
 
+/// 列表摘要：不含 analysis 长文本（详情走 question_get），降低启动 IPC 载荷
 #[derive(Debug, Clone, Serialize)]
 pub struct QuestionSummary {
     pub id: i64,
@@ -36,7 +37,6 @@ pub struct QuestionSummary {
     pub created_at: String,
     pub order: i64,
     pub knowledge: Value,
-    pub analysis: String,
     pub has_content: bool,
     pub image_key: Option<String>,
     pub answer_image_key: Option<String>,
@@ -46,6 +46,7 @@ pub struct QuestionSummary {
 pub struct Question {
     #[serde(flatten)]
     pub summary: QuestionSummary,
+    pub analysis: String,
     pub answer_blocks: Option<Value>,
     pub content: Option<Value>,
 }
@@ -59,12 +60,14 @@ pub struct KnowledgePoint {
 }
 
 const SUMMARY_COLUMNS: &str = "id, paper_id, regions, text, answer, difficulty, question_type, created_at, \"order\", knowledge, analysis, has_content, image_key, answer_image_key";
+/// 列表查询列：比详情少一个 analysis，has_content 起各列前移一位
+const LIST_COLUMNS: &str = "id, paper_id, regions, text, answer, difficulty, question_type, created_at, \"order\", knowledge, has_content, image_key, answer_image_key";
 
 fn parse_json(text: String, fallback: Value) -> Value {
     serde_json::from_str(&text).unwrap_or(fallback)
 }
 
-fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<QuestionSummary> {
+fn summary_from_row(row: &Row<'_>, has_content_col: usize) -> rusqlite::Result<QuestionSummary> {
     Ok(QuestionSummary {
         id: row.get(0)?,
         paper_id: row.get(1)?,
@@ -76,25 +79,25 @@ fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<QuestionSummary> {
         created_at: row.get(7)?,
         order: row.get(8)?,
         knowledge: parse_json(row.get(9)?, json!([])),
-        analysis: row.get(10)?,
-        has_content: row.get::<_, i64>(11)? != 0,
-        image_key: row.get(12)?,
-        answer_image_key: row.get(13)?,
+        has_content: row.get::<_, i64>(has_content_col)? != 0,
+        image_key: row.get(has_content_col + 1)?,
+        answer_image_key: row.get(has_content_col + 2)?,
     })
 }
 
 fn question_from_row(row: &Row<'_>) -> rusqlite::Result<Question> {
-    let summary = summary_from_row(row)?;
+    let summary = summary_from_row(row, 11)?;
     let answer_blocks: Option<String> = row.get(14)?;
     let content: Option<String> = row.get(15)?;
     Ok(Question {
         summary,
+        analysis: row.get(10)?,
         answer_blocks: answer_blocks.map(|text| parse_json(text, Value::Null)),
         content: content.map(|text| parse_json(text, Value::Null)),
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn papers_list(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<Paper>, String> {
     db::ensure_ready(&app, &state)?;
     let guard = db::lock_mut(&state)?;
@@ -123,7 +126,7 @@ pub fn papers_list(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<Pap
     rows.collect::<Result<Vec<_>, _>>().map_err(error)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn paper_save(app: AppHandle, state: State<'_, AppState>, value: Value) -> Result<i64, String> {
     db::ensure_ready(&app, &state)?;
     let mut guard = db::lock_mut(&state)?;
@@ -204,7 +207,7 @@ pub fn paper_save(app: AppHandle, state: State<'_, AppState>, value: Value) -> R
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn paper_remove(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
     db::ensure_ready(&app, &state)?;
     {
@@ -218,11 +221,11 @@ pub fn paper_remove(app: AppHandle, state: State<'_, AppState>, id: i64) -> Resu
         tx.commit().map_err(error)?;
     }
     source_files::remove_source(&app, id)?;
-    let _ = media::gc(&app, &state);
+    media::schedule_gc(&app, &state);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn questions_list(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -232,14 +235,16 @@ pub fn questions_list(
     let conn = db::connection_ref(&guard)?;
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT {SUMMARY_COLUMNS} FROM questions ORDER BY \"order\" ASC, id ASC"
+            "SELECT {LIST_COLUMNS} FROM questions ORDER BY \"order\" ASC, id ASC"
         ))
         .map_err(error)?;
-    let rows = stmt.query_map([], summary_from_row).map_err(error)?;
+    let rows = stmt
+        .query_map([], |row| summary_from_row(row, 10))
+        .map_err(error)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(error)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn question_get(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -266,7 +271,7 @@ fn optional_json_text(value: &Value, key: &str) -> Option<String> {
         .map(|item| item.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn question_save(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -414,7 +419,7 @@ pub fn question_save(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn question_remove(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
     db::ensure_ready(&app, &state)?;
     {
@@ -423,11 +428,11 @@ pub fn question_remove(app: AppHandle, state: State<'_, AppState>, id: i64) -> R
         conn.execute("DELETE FROM questions WHERE id = ?1", params![id])
             .map_err(error)?;
     }
-    let _ = media::gc(&app, &state);
+    media::schedule_gc(&app, &state);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn questions_clear(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     db::ensure_ready(&app, &state)?;
     {
@@ -435,11 +440,11 @@ pub fn questions_clear(app: AppHandle, state: State<'_, AppState>) -> Result<(),
         let conn = db::connection_mut(&mut guard)?;
         conn.execute("DELETE FROM questions", []).map_err(error)?;
     }
-    let _ = media::gc(&app, &state);
+    media::schedule_gc(&app, &state);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn knowledge_list(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -463,7 +468,7 @@ pub fn knowledge_list(
     rows.collect::<Result<Vec<_>, _>>().map_err(error)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn knowledge_save(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -502,7 +507,7 @@ pub fn knowledge_save(
     .map_err(error)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn knowledge_remove(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
     db::ensure_ready(&app, &state)?;
     let mut guard = db::lock_mut(&state)?;
@@ -512,7 +517,7 @@ pub fn knowledge_remove(app: AppHandle, state: State<'_, AppState>, id: i64) -> 
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn knowledge_clear(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     db::ensure_ready(&app, &state)?;
     let mut guard = db::lock_mut(&state)?;
@@ -521,7 +526,7 @@ pub fn knowledge_clear(app: AppHandle, state: State<'_, AppState>) -> Result<(),
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn settings_get(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -542,7 +547,7 @@ pub fn settings_get(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn settings_set(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -563,7 +568,7 @@ pub fn settings_set(
 }
 
 /// 清空题库数据（保留 AI 设置与知识点以外的一切），同时删除原始试卷与无引用图片。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn library_clear(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     db::ensure_ready(&app, &state)?;
     let paper_ids: Vec<i64> = {
@@ -587,7 +592,7 @@ pub fn library_clear(app: AppHandle, state: State<'_, AppState>) -> Result<(), S
     for id in paper_ids {
         let _ = source_files::remove_source(&app, id);
     }
-    let _ = media::gc(&app, &state);
+    media::schedule_gc(&app, &state);
     Ok(())
 }
 
@@ -639,6 +644,28 @@ mod tests {
         assert_eq!(question.summary.difficulty, 3);
         assert!(!question.summary.has_content);
         assert!(question.content.is_none());
+    }
+
+    #[test]
+    fn parses_list_rows_without_analysis() {
+        let conn = setup();
+        conn.execute(
+            "INSERT INTO questions(paper_id, regions, text, has_content, image_key)
+             VALUES (NULL, '[]', 'q', 1, '123e4567-e89b-12d3-a456-426614174000.jpg')",
+            [],
+        )
+        .unwrap();
+        let mut stmt = conn
+            .prepare(&format!("SELECT {LIST_COLUMNS} FROM questions"))
+            .unwrap();
+        let summary = stmt.query_row([], |row| summary_from_row(row, 10)).unwrap();
+        assert_eq!(summary.text, "q");
+        assert!(summary.has_content);
+        assert_eq!(
+            summary.image_key.as_deref(),
+            Some("123e4567-e89b-12d3-a456-426614174000.jpg")
+        );
+        assert!(summary.answer_image_key.is_none());
     }
 
     #[test]

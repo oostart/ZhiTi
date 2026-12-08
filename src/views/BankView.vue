@@ -28,6 +28,8 @@ import {
   deleteQuestion,
   ensureQuestion,
   paperOf,
+  questionById,
+  questionIndexInPaper,
   removePendingAnswer,
   state,
   ui,
@@ -46,6 +48,8 @@ import {
 import { buildLayoutImage, buildRegionsImage } from '../utils/layoutImage'
 import { requestStopBatchRecognition, startBatchRecognition } from '../utils/batchRecognition'
 import { mergeContinuationLines } from '../utils/reflow'
+import { isTypingTarget } from '../utils/dom'
+import { escapeHtml } from '../utils/mathText'
 import { answerTag, questionTag } from '../utils/label'
 import { compressImage } from '../utils/image'
 import {
@@ -133,7 +137,9 @@ const answerPickPaper = computed(() => {
   return pending ? (state.papers.find((p) => p.id === pending.paperId) ?? null) : null
 })
 const activePendingLabel = computed(() => answerTag(answerPickPaper.value?.subject, activePendingIndex.value))
-const answerPickTarget = computed(() => state.questions.find((q) => q.id === answerPickTargetId.value) ?? null)
+const answerPickTarget = computed(() =>
+  answerPickTargetId.value == null ? null : (questionById.value.get(answerPickTargetId.value) ?? null)
+)
 const answerPickSummary = computed(() => {
   const question = answerPickTarget.value
   if (!question) return ''
@@ -148,10 +154,15 @@ const answerOverwriteLabel = computed(() =>
   answerOverwriteTarget.value ? questionLabelOf(answerOverwriteTarget.value) : ''
 )
 
+/** 草稿每次真实变更自增，用于保存完成后判断「保存期间是否又有新编辑」 */
+let draftRevision = 0
 watch(
   draft,
   () => {
-    if (!suppressDirty) dirty.value = true
+    if (!suppressDirty) {
+      dirty.value = true
+      draftRevision += 1
+    }
   },
   { deep: true }
 )
@@ -273,13 +284,6 @@ watch(gradeOptions, (options) => {
   if (filterGrade.value && !options.includes(filterGrade.value)) filterGrade.value = ''
 })
 
-function escapeHtml(text: string): string {
-  return text.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string
-  )
-}
-
 function highlight(text: string): string {
   const kw = keyword.value.trim()
   if (!kw) return escapeHtml(text)
@@ -290,11 +294,6 @@ function highlight(text: string): string {
 function snippet(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim()
   return clean.length > 110 ? `${clean.slice(0, 110)}…` : clean
-}
-
-/** 题目在其所属试卷内的序号（从 1 开始） */
-function questionIndexInPaper(question: QuestionSummary): number {
-  return state.questions.filter((q) => q.paper_id === question.paper_id).findIndex((q) => q.id === question.id) + 1
 }
 
 /** 题目编号：学科 + 该试卷内序号，如「物理3」 */
@@ -344,9 +343,13 @@ async function flushDraft(silent = true): Promise<void> {
   await saveDraft(silent)
 }
 
+/** 快速连点卡片时，丢弃过期的打开请求，避免慢者后返回覆盖新草稿 */
+let openToken = 0
 async function openQuestion(summary: QuestionSummary) {
+  const token = ++openToken
   if (draft.value && dirty.value) await flushDraft(true)
   const question = await ensureQuestion(summary.id)
+  if (token !== openToken) return
   if (!question) {
     toast('题目已不存在，请刷新题库', 'warning')
     return
@@ -368,9 +371,21 @@ async function openQuestion(summary: QuestionSummary) {
   dirty.value = false
 }
 
-async function saveDraft(silent = false) {
+/** 保存串行化：Ctrl+S、切题 flush、卸载 flush 并发触发时排队执行，避免读-改-写互相覆盖 */
+let saveChain: Promise<void> = Promise.resolve()
+function saveDraft(silent = false): Promise<void> {
+  const task = saveChain.then(() => performSave(silent))
+  saveChain = task.then(
+    () => undefined,
+    () => undefined
+  )
+  return task
+}
+
+async function performSave(silent: boolean) {
   if (!draft.value) return
   saving.value = true
+  const revision = draftRevision
   try {
     const current = draft.value
     await updateQuestion(current.id, {
@@ -387,7 +402,8 @@ async function saveDraft(silent = false) {
     for (const name of current.knowledge) {
       await addKnowledgePoint(name, paperOf(current)?.subject ?? '')
     }
-    dirty.value = false
+    // 保存期间用户继续编辑时保留 dirty 标记，交给下一次保存
+    if (draftRevision === revision) dirty.value = false
     if (!silent) toast('已保存题目修改', 'success')
   } catch (error) {
     toast('保存失败：' + ((error as Error).message || '未知错误'), 'error')
@@ -398,6 +414,10 @@ async function saveDraft(silent = false) {
 
 async function runAi(kind: 'knowledge' | 'analysis') {
   if (!draft.value) return
+  // AI 调用最长 90s：快照题目身份，写回前校验，避免结果污染切换后的新题
+  const questionId = draft.value.id
+  const subject = activePaper.value?.subject ?? ''
+  const grade = activePaper.value?.grade ?? ''
   const text = (draft.value.content ? docToPlainText(draft.value.content) : draft.value.text).trim()
   if (!text) {
     toast('题目还没有文字内容，请先生成题目文档或手动补充题干', 'warning')
@@ -409,12 +429,15 @@ async function runAi(kind: 'knowledge' | 'analysis') {
     if (kind === 'knowledge') {
       const result = await recommendKnowledge(
         config,
-        { text, subject: activePaper.value?.subject ?? '', grade: activePaper.value?.grade ?? '' },
+        { text, subject, grade },
         state.knowledge.map((k) => k.name)
       )
-      const subject = activePaper.value?.subject ?? ''
       for (const name of result) {
         await addKnowledgePoint(name, subject)
+      }
+      if (draft.value?.id !== questionId) {
+        toast('已切换题目，本次 AI 知识点未写入当前题目', 'warning')
+        return
       }
       for (const name of result) {
         if (!draft.value.knowledge.includes(name)) draft.value.knowledge.push(name)
@@ -424,10 +447,14 @@ async function runAi(kind: 'knowledge' | 'analysis') {
     } else {
       const result = await analyzeQuestion(config, {
         text,
-        subject: activePaper.value?.subject ?? '',
-        grade: activePaper.value?.grade ?? '',
+        subject,
+        grade,
         answer: draft.value.answer
       })
+      if (draft.value?.id !== questionId) {
+        toast('已切换题目，本次 AI 题目理解未写入当前题目', 'warning')
+        return
+      }
       draft.value.analysis = result
       dirty.value = true
       toast('AI 已生成题目理解，请核对后保存', 'success')
@@ -446,9 +473,14 @@ async function recognizeAnswer(imageDataUrl: string) {
 
 async function recognizeAnswerFromImage(imageDataUrl: string) {
   if (!draft.value) return
+  const questionId = draft.value.id
   answerRecognizing.value = true
   try {
     const result = await recognizeAnswer(imageDataUrl)
+    if (draft.value?.id !== questionId) {
+      toast('已切换题目，本次答案识别结果未写入当前题目', 'warning')
+      return
+    }
     const replaced = !!draft.value.answer.trim() || !!draft.value.answerBlocks?.length
     draft.value.answer = result.text
     draft.value.answerBlocks = result.blocks
@@ -767,17 +799,6 @@ async function confirmDelete() {
   pendingDelete.value = null
   paperOpen.value = false
   toast('已删除该题目', 'success')
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  const element = target as HTMLElement | null
-  if (!element) return false
-  return (
-    element.tagName === 'INPUT' ||
-    element.tagName === 'TEXTAREA' ||
-    element.tagName === 'SELECT' ||
-    element.isContentEditable
-  )
 }
 
 function moveActive(delta: number): void {

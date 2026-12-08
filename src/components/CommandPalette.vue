@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FileText, Search } from 'lucide-vue-next'
-import { paperOf, state, ui } from '../store'
+import { paperOf, questionIndexInPaper, state, ui } from '../store'
 import { questionTag } from '../utils/label'
 
 interface PaletteItem {
@@ -69,10 +69,7 @@ const items = computed<PaletteItem[]>(() => {
     })
     .slice(0, 8)
     .map<PaletteItem>((question) => {
-      const index =
-        state.questions
-          .filter((item) => item.paper_id === question.paper_id)
-          .findIndex((item) => item.id === question.id) + 1
+      const index = questionIndexInPaper(question)
       return {
         id: `question-${question.id}`,
         label: question.text.trim().slice(0, 46) || `题目 #${question.id}`,

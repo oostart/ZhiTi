@@ -31,7 +31,7 @@ pub fn remove_source(app: &AppHandle, paper_id: i64) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn source_save(app: AppHandle, paper_id: i64, data_base64: String) -> Result<(), String> {
     let bytes = STANDARD
         .decode(data_base64.as_bytes())
@@ -43,7 +43,7 @@ pub fn source_save(app: AppHandle, paper_id: i64, data_base64: String) -> Result
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn source_read(app: AppHandle, paper_id: i64) -> Result<Response, String> {
     let path = source_path(&app, paper_id);
     if !path.is_file() {
@@ -53,7 +53,7 @@ pub fn source_read(app: AppHandle, paper_id: i64) -> Result<Response, String> {
     Ok(Response::new(bytes))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn source_remove(app: AppHandle, paper_id: i64) -> Result<(), String> {
     remove_source(&app, paper_id)
 }

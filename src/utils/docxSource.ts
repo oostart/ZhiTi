@@ -1,4 +1,4 @@
-import { toCanvas } from 'html-to-image'
+import { loadHtmlToImage } from './htmlToImage'
 import { fragmentsToRegionText, type TextFragment } from './pdf'
 import type { Region } from '../types'
 
@@ -148,6 +148,7 @@ export async function renderDocxSource(bytes: ArrayBuffer): Promise<RenderedDocx
   async function fullCanvas(index: number): Promise<HTMLCanvasElement> {
     const page = pages[index]
     if (page.canvas) return page.canvas
+    const { toCanvas } = await loadHtmlToImage()
     const canvas = await toCanvas(page.element, {
       pixelRatio: RASTER_RATIO,
       backgroundColor: '#ffffff'

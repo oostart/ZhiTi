@@ -4,14 +4,13 @@ import {
   batchLayout,
   beginBatchLayout,
   paperOf,
+  questionIndexInPaper,
   resetBatchLayout,
   state,
   updateQuestion
 } from '../store'
 import { analyzeQuestion, recommendKnowledge } from './ai'
 import { questionTag } from './label'
-import { recognizeQuestionLayout } from './layout'
-import { buildLayoutImage } from './layoutImage'
 import { toast } from '../composables/toast'
 
 export interface BatchRecognitionOptions {
@@ -24,9 +23,7 @@ function isActive(runId: number): boolean {
 }
 
 function labelOf(question: QuestionSummary): string {
-  const index =
-    state.questions.filter((q) => q.paper_id === question.paper_id).findIndex((q) => q.id === question.id) + 1
-  return questionTag(paperOf(question)?.subject, index)
+  return questionTag(paperOf(question)?.subject, questionIndexInPaper(question))
 }
 
 /** 启动批量识别；已有任务在跑时返回 false，避免重复启动 */
@@ -47,6 +44,11 @@ export function requestStopBatchRecognition(): void {
 async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: number): Promise<void> {
   let processed = 0
   try {
+    // 排版识别依赖 KaTeX 等重库：任务真正启动时才加载，避免经由任务中心进入启动主包
+    const [{ recognizeQuestionLayout }, { buildLayoutImage }] = await Promise.all([
+      import('./layout'),
+      import('./layoutImage')
+    ])
     for (let i = 0; i < ids.length; i += 1) {
       if (!isActive(runId)) return
       if (batchLayout.stopping) break
@@ -77,6 +79,7 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
         const paper = paperOf(question)
         const subject = paper?.subject ?? ''
         const grade = paper?.grade ?? ''
+        let knowledgeNames: string[] | null = null
 
         if (options.withKnowledge) {
           batchLayout.current = `${label} · 生成知识点`
@@ -89,7 +92,7 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
             if (!isActive(runId)) return
             if (state.questions.some((q) => q.id === question.id)) {
               for (const name of names) await addKnowledgePoint(name, subject)
-              patch.knowledge = Array.from(new Set([...question.knowledge, ...names]))
+              knowledgeNames = names
             }
           } catch {
             /* 知识点生成失败不影响题目文档结果 */
@@ -111,6 +114,11 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
           }
         }
 
+        // 写回前基于最新数据合并知识点，避免覆盖识别期间用户手动保存的编辑
+        if (knowledgeNames) {
+          const latest = state.questions.find((q) => q.id === question.id)
+          if (latest) patch.knowledge = Array.from(new Set([...latest.knowledge, ...knowledgeNames]))
+        }
         await updateQuestion(question.id, patch)
       } catch {
         batchLayout.failed.push(label)

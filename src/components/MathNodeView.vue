@@ -4,6 +4,7 @@ import type { NodeViewProps } from '@tiptap/core'
 import { NodeViewWrapper } from '@tiptap/vue-3'
 import katex from 'katex'
 import 'katex/contrib/mhchem'
+import { escapeHtml } from '../utils/mathText'
 
 const props = defineProps<NodeViewProps>()
 
@@ -35,13 +36,6 @@ function check(source: string): boolean {
   } catch {
     return false
   }
-}
-
-function escapeHtml(source: string): string {
-  return source.replace(
-    /[&<>"']/g,
-    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] as string
-  )
 }
 
 const failed = computed(() => !check(latex.value))

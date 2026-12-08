@@ -85,16 +85,23 @@ async function putMedia(dataUrl: string): Promise<string> {
 
 async function resolveContent(content: ContentDoc): Promise<ContentDoc> {
   const doc = JSON.parse(JSON.stringify(content)) as ContentDoc
-  for (const node of doc.content ?? []) {
-    if (node.type !== 'figure') continue
+  // 各插图相互独立：并行加载，避免一题 N 张图产生 N 次串行 IPC 往返
+  const figures = (doc.content ?? []).filter((node) => {
+    if (node.type !== 'figure') return false
     const src = typeof node.attrs?.src === 'string' ? node.attrs.src : ''
-    if (!src.startsWith('media:')) continue
-    try {
-      node.attrs = { ...(node.attrs ?? {}), src: await mediaDataUrl(src.slice('media:'.length)), unresolved: false }
-    } catch {
-      node.attrs = { ...(node.attrs ?? {}), src: '', unresolved: true }
-    }
-  }
+    return src.startsWith('media:')
+  })
+  await Promise.all(
+    figures.map(async (node) => {
+      const attrs = node.attrs ?? {}
+      const src = typeof attrs.src === 'string' ? attrs.src : ''
+      try {
+        node.attrs = { ...attrs, src: await mediaDataUrl(src.slice('media:'.length)), unresolved: false }
+      } catch {
+        node.attrs = { ...attrs, src: '', unresolved: true }
+      }
+    })
+  )
   return doc
 }
 
@@ -124,7 +131,14 @@ async function persistImage(dataUrl: string | undefined, existingKey: string | n
 }
 
 function toSummary(question: Question): QuestionSummary {
-  const { image, answerImage: _answerImage, answerBlocks: _answerBlocks, content: _content, ...summary } = question
+  const {
+    image,
+    analysis: _analysis,
+    answerImage: _answerImage,
+    answerBlocks: _answerBlocks,
+    content: _content,
+    ...summary
+  } = question
   void image
   return summary
 }
@@ -158,11 +172,11 @@ class DesktopRepository implements Repository {
     assertDesktop()
     const raw = await invoke<RawQuestion | null>('question_get', { id })
     if (!raw) return undefined
-    const image = raw.image_key ? await mediaDataUrl(raw.image_key).catch(() => '') : ''
-    const answerImage = raw.answer_image_key
-      ? await mediaDataUrl(raw.answer_image_key).catch(() => undefined)
-      : undefined
-    const content = raw.content ? await resolveContent(raw.content) : undefined
+    const [image, answerImage, content] = await Promise.all([
+      raw.image_key ? mediaDataUrl(raw.image_key).catch(() => '') : Promise.resolve(''),
+      raw.answer_image_key ? mediaDataUrl(raw.answer_image_key).catch(() => undefined) : Promise.resolve(undefined),
+      raw.content ? resolveContent(raw.content) : Promise.resolve(undefined)
+    ])
     return {
       ...raw,
       image,

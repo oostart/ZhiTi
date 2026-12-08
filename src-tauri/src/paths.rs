@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -75,7 +76,29 @@ pub fn default_data_dir(app: &AppHandle) -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from(DATA_DIR_NAME))
 }
 
+/// 数据目录缓存：避免每个命令都从磁盘重读 storage.json；write_config 时失效
+static DIR_CACHE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+pub fn invalidate_dir_cache() {
+    if let Ok(mut cache) = DIR_CACHE.lock() {
+        *cache = None;
+    }
+}
+
 pub fn resolve_dir(app: &AppHandle) -> PathBuf {
+    if let Ok(cache) = DIR_CACHE.lock() {
+        if let Some(dir) = cache.as_ref() {
+            return dir.clone();
+        }
+    }
+    let dir = resolve_dir_uncached(app);
+    if let Ok(mut cache) = DIR_CACHE.lock() {
+        *cache = Some(dir.clone());
+    }
+    dir
+}
+
+fn resolve_dir_uncached(app: &AppHandle) -> PathBuf {
     if let Some(dir) = configured_dir(app) {
         if dir.exists() {
             return dir;
@@ -103,7 +126,9 @@ pub fn write_config(app: &AppHandle, dir: &Path) -> Result<(), String> {
         data_dir: dir.to_string_lossy().to_string(),
     };
     let text = serde_json::to_string_pretty(&config).map_err(error)?;
-    write_text_atomic(&config_path(app)?, &text)
+    write_text_atomic(&config_path(app)?, &text)?;
+    invalidate_dir_cache();
+    Ok(())
 }
 
 pub fn write_text_atomic(path: &Path, text: &str) -> Result<(), String> {

@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS settings (
 #[derive(Default)]
 pub struct AppState {
     pub conn: Mutex<Option<Connection>>,
+    /// 已有延迟媒体 GC 在排队时为 true，用于合并高频删除触发的清理
+    pub gc_pending: std::sync::atomic::AtomicBool,
 }
 
 fn error(message: impl std::fmt::Display) -> String {

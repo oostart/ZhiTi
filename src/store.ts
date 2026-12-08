@@ -1,6 +1,6 @@
-import { reactive } from 'vue'
+import { computed, markRaw, reactive } from 'vue'
 import { repository, summaryOf } from './services/repository'
-import { hasContentDoc } from './utils/layout'
+import { hasContentDoc } from './utils/contentDoc'
 import { deleteStoredAiKey, getStoredAiKey, setStoredAiKey } from './utils/secrets'
 import { disposeAllSources } from './utils/source'
 import type { AppSettings, KnowledgePoint, Paper, Question, QuestionSummary, Region } from './types'
@@ -99,7 +99,8 @@ function touchDetail(id: number): void {
 }
 
 function cacheDetail(question: Question): void {
-  state.details.set(question.id, question)
+  // 缓存是不可变快照：markRaw 避免大文档与 base64 图片被深层响应式代理
+  state.details.set(question.id, markRaw(question))
   touchDetail(question.id)
   state.detailVersion += 1
 }
@@ -138,7 +139,7 @@ function updateSummary(question: Question): void {
 
 /** 一键识别等后台任务更新数据库后，同步已打开的草稿详情缓存 */
 export function refreshCachedQuestion(id: number, question: Question): void {
-  state.details.set(id, question)
+  state.details.set(id, markRaw(question))
   touchDetail(id)
   state.detailVersion += 1
   updateSummary(question)
@@ -564,6 +565,37 @@ export async function addKnowledgePoint(name: string, subject: string): Promise<
   return row
 }
 
+/** 试卷 id 索引：列表渲染/搜索逐题查试卷时避免 O(N) 线性扫描 */
+const paperById = computed(() => new Map(state.papers.map((paper) => [paper.id, paper])))
+
 export function paperOf(question: Pick<QuestionSummary, 'paper_id'>): Paper | undefined {
-  return state.papers.find((paper) => paper.id === question.paper_id)
+  return question.paper_id == null ? undefined : paperById.value.get(question.paper_id)
 }
+
+/** 题目 id 索引 */
+export const questionById = computed(() => new Map(state.questions.map((question) => [question.id, question])))
+
+/** 题目在所属试卷内的序号（从 1 开始），与 state.questions 的排列顺序一致 */
+const questionIndexById = computed(() => {
+  const counters = new Map<number | null, number>()
+  const indexes = new Map<number, number>()
+  for (const question of state.questions) {
+    const next = (counters.get(question.paper_id) ?? 0) + 1
+    counters.set(question.paper_id, next)
+    indexes.set(question.id, next)
+  }
+  return indexes
+})
+
+export function questionIndexInPaper(question: Pick<QuestionSummary, 'id' | 'paper_id'>): number {
+  return questionIndexById.value.get(question.id) ?? 0
+}
+
+/** 每份试卷的题目数量 */
+export const questionCountByPaper = computed(() => {
+  const counts = new Map<number | null, number>()
+  for (const question of state.questions) {
+    counts.set(question.paper_id, (counts.get(question.paper_id) ?? 0) + 1)
+  }
+  return counts
+})

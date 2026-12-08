@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, watch } from 'vue'
+import { computed, onBeforeUnmount, provide, toRaw, watch } from 'vue'
 import type { JSONContent } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import { editorExtensions } from '../editor/extensions'
@@ -23,6 +23,10 @@ provide(
   computed(() => props.sourceImage)
 )
 
+/** 本编辑器最近一次发出的文档：父组件原样写回时按引用跳过，避免每次按键全文序列化 */
+let lastEmitted: ContentDoc | null = null
+let syncTimer: ReturnType<typeof setTimeout> | null = null
+
 const editor = useEditor({
   content: props.modelValue as unknown as JSONContent,
   extensions: editorExtensions,
@@ -34,7 +38,9 @@ const editor = useEditor({
     }
   },
   onUpdate: ({ editor: instance }) => {
-    emit('update:modelValue', instance.getJSON() as unknown as ContentDoc)
+    const doc = instance.getJSON() as unknown as ContentDoc
+    lastEmitted = doc
+    emit('update:modelValue', doc)
   }
 })
 
@@ -43,10 +49,23 @@ watch(
   (value) => {
     const instance = editor.value
     if (!instance) return
-    if (JSON.stringify(value) === JSON.stringify(instance.getJSON())) return
+    if (lastEmitted && (value === lastEmitted || toRaw(value) === lastEmitted)) return
+    if (props.readonly) {
+      // 只读预览防抖同步：主编辑器连续输入时不必每键都序列化并重解析整篇文档
+      if (syncTimer) clearTimeout(syncTimer)
+      syncTimer = setTimeout(() => {
+        syncTimer = null
+        const current = editor.value
+        if (!current) return
+        const latest = props.modelValue
+        if (JSON.stringify(toRaw(latest)) === JSON.stringify(current.getJSON())) return
+        current.commands.setContent(latest as unknown as JSONContent, false)
+      }, 200)
+      return
+    }
+    if (JSON.stringify(toRaw(value)) === JSON.stringify(instance.getJSON())) return
     instance.commands.setContent(value as unknown as JSONContent, false)
-  },
-  { deep: true }
+  }
 )
 
 watch(
@@ -56,7 +75,10 @@ watch(
   }
 )
 
-onBeforeUnmount(() => editor.value?.destroy())
+onBeforeUnmount(() => {
+  if (syncTimer) clearTimeout(syncTimer)
+  editor.value?.destroy()
+})
 </script>
 
 <template>

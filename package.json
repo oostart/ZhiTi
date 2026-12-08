@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
+    "katex:css": "node scripts/katex-woff2-css.mjs",
     "clean": "node scripts/clean.mjs",
     "clean:webview": "node scripts/clean-webview-cache.mjs",
     "tauri": "tauri"

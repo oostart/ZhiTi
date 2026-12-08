@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Brain, Columns2, ImagePlus, Loader2, Save, Sparkles, Tag, X } from 'lucide-vue-next'
 import ContentEditor from './ContentEditor.vue'
 import AppModal from './AppModal.vue'
@@ -53,6 +53,7 @@ const pendingImage = ref('')
 const answerImageBlock = ref<HTMLElement | null>(null)
 const answerImageFlash = ref(false)
 let flashTimer = 0
+onBeforeUnmount(() => window.clearTimeout(flashTimer))
 
 const answerHtml = computed(() => renderMathText(normalizeNumberedList(props.answer)))
 const analysisHtml = computed(() => renderMathText(normalizeNumberedList(props.analysis)))

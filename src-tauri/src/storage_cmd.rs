@@ -15,12 +15,12 @@ fn error(message: impl std::fmt::Display) -> String {
     message.to_string()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn storage_state(app: AppHandle) -> StorageState {
     paths::state_of(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn storage_migrate(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -32,7 +32,7 @@ pub fn storage_migrate(
     Ok(report)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn storage_change_dir(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -94,7 +94,7 @@ pub struct StorageSize {
     pub total: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn storage_size(app: AppHandle) -> StorageSize {
     let dir = paths::resolve_dir(&app);
     let db = paths::file_size(&dir.join(paths::DB_FILE));
@@ -108,7 +108,7 @@ pub fn storage_size(app: AppHandle) -> StorageSize {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn storage_open_dir(app: AppHandle) -> Result<(), String> {
     let dir = paths::resolve_dir(&app);
     paths::ensure_layout(&dir)?;
@@ -138,7 +138,7 @@ pub fn storage_open_dir(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn storage_backup(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -188,7 +188,7 @@ pub struct DbInfo {
     pub size: StorageSize,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn db_info(app: AppHandle, state: State<'_, AppState>) -> Result<DbInfo, String> {
     db::ensure_ready(&app, &state)?;
     let guard = db::lock_mut(&state)?;
@@ -215,7 +215,7 @@ fn allowed_extension(path: &Path) -> bool {
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_write_file(app: AppHandle, path: String, data_base64: String) -> Result<(), String> {
     let target = PathBuf::from(path.trim());
     if target.as_os_str().is_empty() {

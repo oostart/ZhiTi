@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -23,7 +23,18 @@ import { exportQuestions, FORMAT_LABELS, type ExportFormat } from '../utils/expo
 import { blobToBase64 } from '../utils/base64'
 import { exportWriteFile } from '../utils/storage'
 import { save } from '@tauri-apps/plugin-dialog'
-import { ensureQuestion, paperOf, state, ui, updateQuestion } from '../store'
+import {
+  batchLayout,
+  beginBatchLayout,
+  ensureQuestion,
+  paperOf,
+  questionIndexInPaper,
+  resetBatchLayout,
+  state,
+  ui,
+  updateQuestion
+} from '../store'
+import { questionTag } from '../utils/label'
 import { recognizeQuestionLayout } from '../utils/layout'
 import { buildLayoutImage } from '../utils/layoutImage'
 import { toast } from '../composables/toast'
@@ -65,26 +76,35 @@ const options = reactive<ExportOptions>({
 })
 
 // 只记住排版相关设置；标题/副标题/文件名按当前选题自动生成，避免带出上一份试卷的标题。
+// watch 必须在 setup 同步顶层注册：放在 onMounted 的 await 之后会脱离组件作用域，卸载时无法销毁。
+let restoringPrefs = false
+watch(format, () => preferences.save())
+watch(
+  options,
+  () => {
+    if (restoringPrefs) return
+    Object.assign(preferences.options, {
+      showAnswer: options.showAnswer,
+      onePerPage: options.onePerPage,
+      showNumber: options.showNumber,
+      pageSize: options.pageSize,
+      margin: options.margin,
+      scale: options.scale
+    })
+    preferences.save()
+  },
+  { deep: true }
+)
+
 onMounted(async () => {
   await preferences.load()
+  restoringPrefs = true
   Object.assign(options, preferences.options)
-  watch(format, () => preferences.save())
-  watch(
-    options,
-    () => {
-      Object.assign(preferences.options, {
-        showAnswer: options.showAnswer,
-        onePerPage: options.onePerPage,
-        showNumber: options.showNumber,
-        pageSize: options.pageSize,
-        margin: options.margin,
-        scale: options.scale
-      })
-      preferences.save()
-    },
-    { deep: true }
-  )
+  await nextTick()
+  restoringPrefs = false
 })
+
+onBeforeUnmount(() => preferences.flush())
 
 const formats: { key: ExportFormat; label: string; desc: string; icon: typeof FileText }[] = [
   { key: 'pdf', label: FORMAT_LABELS.pdf, desc: '按题目文档重新排版，公式与图形清晰', icon: FileText },
@@ -225,12 +245,22 @@ async function runExport(list: QuestionSummary[]) {
   exporting.value = true
   exportingLabel.value = '正在准备题目…'
   try {
-    const full: Question[] = []
-    for (let index = 0; index < list.length; index += 1) {
-      const question = await ensureQuestion(list[index].id)
-      if (question) full.push(JSON.parse(JSON.stringify(question)) as Question)
-      exportingLabel.value = `正在准备题目 ${index + 1}/${list.length}…`
+    // 本地 IPC 可并行：4 路并发加载完整题目，按原顺序回填，保持导出顺序不变
+    const slots: (Question | undefined)[] = new Array(list.length)
+    let cursor = 0
+    let completed = 0
+    const prepareWorker = async (): Promise<void> => {
+      while (cursor < list.length) {
+        const index = cursor
+        cursor += 1
+        const question = await ensureQuestion(list[index].id)
+        if (question) slots[index] = JSON.parse(JSON.stringify(question)) as Question
+        completed += 1
+        exportingLabel.value = `正在准备题目 ${completed}/${list.length}…`
+      }
     }
+    await Promise.all(Array.from({ length: Math.min(4, list.length) }, () => prepareWorker()))
+    const full = slots.filter((question): question is Question => !!question)
     if (!full.length) {
       toast('没有可导出的题目', 'warning')
       return
@@ -267,9 +297,14 @@ async function runExport(list: QuestionSummary[]) {
   }
 }
 
-async function generateContent(question: QuestionSummary): Promise<void> {
+async function generateContent(question: QuestionSummary, fromBatch = false): Promise<void> {
   if (!state.settings.ai.apiKey.trim()) {
     toast('请先在「设置」中填写 AI 接口与密钥', 'warning')
+    return
+  }
+  // 与后台批量识别互斥，避免两条 AI 流水线同时处理同一题（重复扣费且互相覆盖）
+  if (!fromBatch && batchLayout.running) {
+    toast('后台批量任务正在进行，请等待完成或停止后再生成', 'warning')
     return
   }
   contentBusyId.value = question.id
@@ -294,14 +329,28 @@ async function generateAllContent() {
     toast('请先在「设置」中填写 AI 接口与密钥', 'warning')
     return
   }
+  if (batchLayout.running) {
+    toast('后台批量任务正在进行，请等待完成或停止后再生成', 'warning')
+    return
+  }
+  const targets = [...missingContentQuestions.value]
+  if (!targets.length) return
+  // 注册为批量任务：任务中心可见进度、可停止，且与「一键识别」互斥
+  const runId = beginBatchLayout(targets.length)
   contentGeneratingAll.value = true
   try {
-    for (const question of [...missingContentQuestions.value]) {
-      await generateContent(question)
+    let done = 0
+    for (const question of targets) {
+      if (!batchLayout.running || batchLayout.runId !== runId || batchLayout.stopping) break
+      batchLayout.current = `${questionTag(paperOf(question)?.subject, questionIndexInPaper(question))} · 生成题目文档`
+      await generateContent(question, true)
+      done += 1
+      batchLayout.done = done
     }
     if (!missingContentQuestions.value.length) toast('全部题目文档已生成', 'success', 3000)
   } finally {
     contentGeneratingAll.value = false
+    if (batchLayout.runId === runId) resetBatchLayout()
   }
 }
 

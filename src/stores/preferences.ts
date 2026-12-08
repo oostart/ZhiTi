@@ -27,10 +27,29 @@ export const useExportPreferences = defineStore('exportPreferences', () => {
     }
   }
 
-  function save(): void {
-    if (!loaded) return
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+  function writeNow(): void {
     void repository.setSetting(STORAGE_KEY, { format: format.value, options: { ...options } })
   }
 
-  return { format, options, load, save }
+  /** 防抖写盘：拖动滑块/连续输入时避免每个刻度都触发一次 IPC + SQLite 写入 */
+  function save(): void {
+    if (!loaded) return
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => {
+      saveTimer = null
+      writeNow()
+    }, 400)
+  }
+
+  /** 立即落盘未保存的偏好（导出页卸载时调用） */
+  function flush(): void {
+    if (!saveTimer) return
+    clearTimeout(saveTimer)
+    saveTimer = null
+    if (loaded) writeNow()
+  }
+
+  return { format, options, load, save, flush }
 })

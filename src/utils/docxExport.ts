@@ -1,6 +1,7 @@
 import katex from 'katex'
 import 'katex/contrib/mhchem'
-import { getFontEmbedCSS, toSvg } from 'html-to-image'
+import { loadHtmlToImage } from './htmlToImage'
+import { fontEmbedCss } from './contentRender'
 import type { AnswerBlock, ContentNode, ExportOptions, Question } from '../types'
 import { dataUrlToBytes, loadImage, mimeOf, sanitizeFileName } from './image'
 
@@ -73,7 +74,8 @@ async function formulaToImage(
     // 多留一点画布，避免公式末尾字符被 SVG 视口裁掉
     const captureWidth = Math.ceil(cssWidth) + 24
     const captureHeight = Math.ceil(cssHeight) + 8
-    const fontEmbedCSS = await getFontEmbedCSS(host, { preferredFontFormat: 'woff2' }).catch(() => '')
+    const { toSvg } = await loadHtmlToImage()
+    const fontEmbedCSS = await fontEmbedCss(host)
     const svg = await toSvg(host, {
       fontEmbedCSS,
       preferredFontFormat: 'woff2',
