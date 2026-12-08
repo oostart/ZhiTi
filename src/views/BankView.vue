@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowRight,
   Brain,
@@ -63,6 +64,9 @@ import {
   type Question,
   type QuestionSummary
 } from '../types'
+
+const router = useRouter()
+const vueRoute = useRoute()
 
 const keyword = ref(ui.bankKeyword || '')
 const filterSubject = ref('')
@@ -336,7 +340,7 @@ function goExport() {
     toast('请先勾选需要导出的题目', 'warning')
     return
   }
-  ui.view = 'export'
+  void router.push('/export')
 }
 
 async function flushDraft(silent = true): Promise<void> {
@@ -820,7 +824,7 @@ function moveActive(delta: number): void {
 
 function onKeydown(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-    if (draft.value && ui.view === 'bank') {
+    if (draft.value && vueRoute.path === '/library') {
       event.preventDefault()
       void saveDraft()
     }
@@ -1016,7 +1020,7 @@ onBeforeUnmount(() => {
           <div class="empty-desc">
             导入一份 PDF 或 Word 试卷并完成题目切割后，题目会自动进入这里，可检索、编辑与导出。
           </div>
-          <button class="btn btn-primary" @click="ui.view = 'import'">去导入试卷</button>
+          <button class="btn btn-primary" @click="router.push('/papers')">去导入试卷</button>
         </div>
 
         <div v-else-if="!filtered.length" class="empty">
@@ -1204,7 +1208,7 @@ onBeforeUnmount(() => {
       </template>
     </AppModal>
 
-    <AppModal v-if="pendingLayout" title="重新识别这道题？" :z-index="95" @close="pendingLayout = false">
+    <AppModal v-if="pendingLayout" title="重新识别这道题？" :z-index="1060" @close="pendingLayout = false">
       <template #description>当前的结构化内容会被新的识别结果覆盖，原图与答案不受影响。</template>
       <template #actions>
         <button class="btn" @click="pendingLayout = false">取消</button>
@@ -1363,18 +1367,6 @@ onBeforeUnmount(() => {
   border-color: var(--border);
   box-shadow: none;
   opacity: 1;
-}
-.selection-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 9px;
-  background: var(--accent-soft);
-  border: 1px solid #d2d0fa;
-  color: var(--accent-dark);
-  border-radius: 999px;
-  font-size: 11.5px;
 }
 .batch-options {
   display: flex;
@@ -1645,19 +1637,6 @@ onBeforeUnmount(() => {
   height: 44px;
   background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff);
   pointer-events: none;
-}
-.chip-remove {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  margin-left: 1px;
-  opacity: 0.65;
-}
-.chip-remove:hover {
-  opacity: 1;
 }
 .inspector-attrs {
   display: flex;

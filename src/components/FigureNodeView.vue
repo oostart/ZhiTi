@@ -271,7 +271,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <AppModal v-if="cropping" title="调整图形范围" :width="860" :z-index="95" @close="closeCrop">
+    <AppModal v-if="cropping" title="调整图形范围" :width="860" :z-index="1060" @close="closeCrop">
       <template #description>拖动裁剪框移动位置，拖四角调整大小，框选要显示的图形区域。</template>
       <div class="crop-wrap">
         <div class="crop-stage">

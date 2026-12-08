@@ -51,7 +51,6 @@ function formatDate(iso: string): string {
 
 function continueCut(paperId: number): void {
   ui.activePaperId = paperId
-  ui.view = 'cut'
   void router.push(`/papers/${paperId}/cut`)
 }
 

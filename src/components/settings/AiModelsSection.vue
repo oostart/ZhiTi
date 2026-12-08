@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CircleAlert, Loader2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-vue-next'
+import { CircleAlert, Loader2, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import AppModal from '../AppModal.vue'
 import AiProviderEditor from './AiProviderEditor.vue'
 import { toast } from '../../composables/toast'
@@ -127,8 +127,7 @@ async function confirmDelete(): Promise<void> {
 </script>
 
 <template>
-  <div class="card card-pad">
-    <div class="section-title"><Sparkles :size="16" style="color: var(--accent)" /> 模型</div>
+  <div class="models-section">
     <div class="hint section-intro">
       用于「答案生成」「知识点推荐」「题目理解」与题目图片的结构化识别。模型接入采用 OpenAI
       兼容协议：可以同时配置多个服务商，每个服务商可有多本模型，按需切换默认模型。密钥优先保存在系统凭据管理器（Windows
@@ -227,7 +226,7 @@ async function confirmDelete(): Promise<void> {
       @delete="requestDeleteFromEditor"
     />
 
-    <AppModal v-if="deleting" title="删除模型提供商？" @close="deleting = null">
+    <AppModal v-if="deleting" title="删除模型提供商？" :z-index="1100" @close="deleting = null">
       <template #description>删除后，使用该服务商的默认模型会退回其他可用模型。</template>
       <div class="hint" style="line-height: 1.8">
         将删除「{{ deleting.displayName }}」（<span class="mono">{{ deleting.id }}</span
@@ -245,6 +244,10 @@ async function confirmDelete(): Promise<void> {
 </template>
 
 <style scoped>
+.models-section {
+  display: flex;
+  flex-direction: column;
+}
 .section-intro {
   margin-bottom: 14px;
   line-height: 1.7;
@@ -255,12 +258,12 @@ async function confirmDelete(): Promise<void> {
   flex-wrap: wrap;
   align-items: flex-start;
   padding-bottom: 12px;
-  border-bottom: 1px dashed var(--border);
+  border-bottom: var(--zt-hairline) solid var(--zt-border-l2);
 }
 .temperature {
   width: 100%;
   margin-top: 10px;
-  accent-color: var(--accent);
+  accent-color: var(--zt-state-business-primary);
 }
 .vision-warning {
   display: flex;
@@ -268,10 +271,10 @@ async function confirmDelete(): Promise<void> {
   gap: 8px;
   margin-top: 12px;
   padding: 9px 11px;
-  border-radius: 9px;
-  background: var(--warning-soft, #fff7e6);
-  border: 1px solid #f5d9a8;
-  color: #92400e;
+  border-radius: var(--zt-radius-sm);
+  background: var(--zt-state-warn-tertiary);
+  border: var(--zt-hairline) solid var(--zt-c-amber-500);
+  color: var(--zt-state-warn-label);
   font-size: 12.5px;
   line-height: 1.6;
 }
@@ -295,9 +298,9 @@ async function confirmDelete(): Promise<void> {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #fbfcfe;
+  border: var(--zt-hairline) solid var(--zt-border-l3);
+  border-radius: var(--zt-radius-md);
+  background: var(--zt-bg-layer-2);
 }
 .status-dot {
   width: 8px;
@@ -306,12 +309,12 @@ async function confirmDelete(): Promise<void> {
   flex-shrink: 0;
 }
 .status-dot.ok {
-  background: var(--success);
-  box-shadow: 0 0 0 3px var(--success-soft);
+  background: var(--zt-state-success);
+  box-shadow: 0 0 0 3px var(--zt-state-success-tertiary);
 }
 .status-dot.missing {
-  background: #cbd2e0;
-  box-shadow: 0 0 0 3px #f1f3f8;
+  background: var(--zt-c-neutral-300);
+  box-shadow: 0 0 0 3px var(--zt-bg-module-platform);
 }
 .provider-main {
   flex: 1;
@@ -319,25 +322,26 @@ async function confirmDelete(): Promise<void> {
 }
 .provider-name {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   display: flex;
   align-items: center;
   gap: 8px;
+  color: var(--zt-label-primary);
 }
 .provider-id {
-  font-family: ui-monospace, monospace;
+  font-family: var(--zt-font-code);
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-3);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  color: var(--zt-label-tertiary);
+  background: var(--zt-bg-module-platform);
+  border: var(--zt-hairline) solid var(--zt-border-l3);
   padding: 0 6px;
   border-radius: 999px;
 }
 .provider-meta {
   margin-top: 3px;
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -355,9 +359,9 @@ async function confirmDelete(): Promise<void> {
   padding: 16px;
   text-align: center;
   font-size: 12.5px;
-  color: var(--text-3);
-  border: 1px dashed var(--border);
-  border-radius: 10px;
+  color: var(--zt-label-tertiary);
+  border: var(--zt-hairline) dashed var(--zt-border-l4);
+  border-radius: var(--zt-radius-md);
 }
 .provider-footer {
   display: flex;
@@ -369,7 +373,7 @@ async function confirmDelete(): Promise<void> {
   margin-top: 8px;
 }
 .mono {
-  font-family: ui-monospace, monospace;
+  font-family: var(--zt-font-code);
 }
 .spin {
   animation: spin 0.8s linear infinite;

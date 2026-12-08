@@ -47,10 +47,6 @@ export function changeDataDir(newDir: string): Promise<StorageState> {
   return invoke<StorageState>('storage_change_dir', { newDir })
 }
 
-export function getStorageSize(): Promise<StorageSize> {
-  return invoke<StorageSize>('storage_size')
-}
-
 export function getDbInfo(): Promise<DbInfo> {
   return invoke<DbInfo>('db_info')
 }

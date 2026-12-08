@@ -301,21 +301,9 @@ class DesktopRepository implements Repository {
   }
 }
 
-let current: Repository = new DesktopRepository()
+const current: Repository = new DesktopRepository()
 
-export function getRepository(): Repository {
-  return current
-}
-
-export function setRepository(repository: Repository): void {
-  current = repository
-}
-
-export function resetRepository(): void {
-  current = new DesktopRepository()
-}
-
-/** 统一入口：组件与 store 只依赖这个对象，测试时可整体替换实现 */
+/** 统一入口：组件与 store 只依赖这个对象 */
 export const repository: Repository = {
   papers: () => current.papers(),
   savePaper: (paper) => current.savePaper(paper),

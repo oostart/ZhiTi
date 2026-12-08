@@ -12,9 +12,3 @@ export class AiError extends Error {
     this.status = status
   }
 }
-
-/** 界面统一读取错误文案的入口：非 AiError 也给出可读中文。 */
-export function aiErrorMessage(error: unknown, fallback = 'AI 调用失败'): string {
-  if (error instanceof Error && error.message.trim()) return error.message
-  return fallback
-}

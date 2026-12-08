@@ -131,7 +131,7 @@ async function doImport(): Promise<void> {
 </script>
 
 <template>
-  <AppModal v-if="open" title="导入试卷" :width="720" :z-index="90" @close="close">
+  <AppModal v-if="open" title="导入试卷" :width="720" :z-index="1050" @close="close">
     <template #description>支持 PDF 与 Word（.docx），解析完成后填写试卷信息。</template>
 
     <div

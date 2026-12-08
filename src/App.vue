@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { Download, FilePlus2, Library, Search, Settings } from 'lucide-vue-next'
 import ToastHost from './components/ToastHost.vue'
@@ -8,7 +8,8 @@ import JobCenter from './components/JobCenter.vue'
 import ShortcutsDialog from './components/ShortcutsDialog.vue'
 import AutoSegmentDialog from './components/AutoSegmentDialog.vue'
 import AiModelPicker from './components/AiModelPicker.vue'
-import { initStore, PENDING_ANSWER_FLAG, state, ui, type ViewKey } from './store'
+import SettingsDialog from './components/settings/SettingsDialog.vue'
+import { initStore, PENDING_ANSWER_FLAG, state, ui } from './store'
 import { changeDataDir, getStorageState, migrateData } from './utils/storage'
 import { toast } from './composables/toast'
 import { subjectName } from './utils/label'
@@ -50,9 +51,6 @@ const topbar = computed<{ title: string; subtitle: string }>(() => {
       subtitle: ui.exportIds.length ? `已选择 ${ui.exportIds.length} 道题` : '勾选需要导出的题目，选择排版格式'
     }
   }
-  if (path === '/settings') {
-    return { title: '设置', subtitle: '配置模型与本地数据' }
-  }
   return { title: '试卷库', subtitle: `共 ${state.papers.length} 份试卷 · 导入试卷后即可开始切割` }
 })
 
@@ -72,66 +70,6 @@ function badgeFor(path: string): number | string | null {
   return null
 }
 
-function viewTarget(view: ViewKey): string {
-  switch (view) {
-    case 'import':
-      return '/papers'
-    case 'bank':
-      return '/library'
-    case 'cut':
-      return ui.activePaperId ? `/papers/${ui.activePaperId}/cut` : '/papers'
-    case 'export':
-      return '/export'
-    case 'settings':
-      return '/settings'
-  }
-}
-
-function syncFromRoute(path: string): void {
-  if (path === '/papers' || path === '/') {
-    ui.view = 'import'
-    return
-  }
-  if (path === '/library') {
-    ui.view = 'bank'
-    return
-  }
-  if (path === '/export') {
-    ui.view = 'export'
-    return
-  }
-  if (path === '/settings') {
-    ui.view = 'settings'
-    return
-  }
-  const match = /^\/papers\/(\d+)\/cut$/.exec(path)
-  if (match) {
-    ui.view = 'cut'
-    const id = Number(match[1])
-    if (id && ui.activePaperId !== id) ui.activePaperId = id
-  }
-}
-
-watch(() => route.path, syncFromRoute, { immediate: true })
-
-// 兼容仍在直接修改 ui.view 的旧页面：把视图切换同步成真实路由。
-watch(
-  () => ui.view,
-  (view) => {
-    const target = viewTarget(view)
-    if (route.path !== target) void router.push(target)
-  }
-)
-
-watch(
-  () => ui.activePaperId,
-  (id) => {
-    if (ui.view !== 'cut') return
-    const target = id ? `/papers/${id}/cut` : '/papers'
-    if (route.path !== target) void router.push(target)
-  }
-)
-
 function onKeydown(event: KeyboardEvent): void {
   const modifier = event.ctrlKey || event.metaKey
   if (modifier && event.key.toLowerCase() === 'k') {
@@ -139,9 +77,18 @@ function onKeydown(event: KeyboardEvent): void {
     ui.paletteOpen = !ui.paletteOpen
     return
   }
+  if (modifier && event.key === ',') {
+    event.preventDefault()
+    ui.settingsOpen = !ui.settingsOpen
+    return
+  }
   if (event.key === 'Escape') {
     if (ui.paletteOpen) {
       ui.paletteOpen = false
+      return
+    }
+    if (ui.settingsOpen) {
+      ui.settingsOpen = false
       return
     }
     if (ui.helpOpen) {
@@ -225,7 +172,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </nav>
 
       <div class="sidebar-footer">
-        <button class="nav-item" :class="{ active: route.path === '/settings' }" @click="go('/settings')">
+        <button
+          class="nav-item"
+          :class="{ active: ui.settingsOpen }"
+          title="设置（Ctrl+,）"
+          @click="ui.settingsOpen = true"
+        >
           <Settings :size="17" />
           <span>设置</span>
         </button>
@@ -246,11 +198,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span class="kbd">Ctrl K</span>
           </button>
           <JobCenter />
-          <button v-if="route.path !== '/papers'" class="btn btn-ghost btn-sm" @click="go('/papers?import=1')">
+          <button
+            v-if="route.path !== '/papers'"
+            class="btn btn-ghost btn-sm"
+            title="导入一份新的 PDF 或 Word 试卷"
+            @click="go('/papers?import=1')"
+          >
             <FilePlus2 :size="14" /> 导入新试卷
-          </button>
-          <button v-if="route.path === '/settings'" class="btn btn-ghost btn-sm" @click="go('/library')">
-            <Library :size="14" /> 返回题库
           </button>
         </div>
       </header>
@@ -261,6 +215,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
   <CommandPalette />
   <ShortcutsDialog />
+  <SettingsDialog />
   <AutoSegmentDialog />
   <ToastHost />
 </template>
@@ -272,7 +227,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   align-items: center;
   justify-content: center;
   gap: 14px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 .sidebar-brand {
   display: flex;
@@ -282,12 +237,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 .brand-name {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
+  color: var(--zt-label-primary);
 }
 .brand-sub {
   font-size: 10.5px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   margin-top: 1px;
 }
 .topbar-main {

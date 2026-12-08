@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ChevronLeft,
   ChevronRight,
@@ -25,6 +26,8 @@ import type { Question, QuestionSummary, Region } from '../types'
 import QuestionThumb from '../components/QuestionThumb.vue'
 
 const doc = shallowRef<PaperSource | null>(null)
+const route = useRoute()
+const router = useRouter()
 const loading = ref(false)
 const loadError = ref('')
 const page = ref(1)
@@ -341,7 +344,7 @@ function pickAnswerTarget() {
     else ui.activePendingAnswerId = existing.id
     pendingBoxes.value = []
     draftBox.value = null
-    ui.view = 'bank'
+    void router.push('/library')
     toast(existing ? '该区域已是待处理答案，已设为当前答案框' : '已暂存答案区域，请在题库中选择目标题目', 'info', 3600)
     return
   }
@@ -354,7 +357,7 @@ function pickAnswerTarget() {
     return
   }
   ui.activePendingAnswerId = target.id
-  ui.view = 'bank'
+  void router.push('/library')
   toast('请选择要填入答案的题目', 'info', 2600)
 }
 
@@ -372,10 +375,11 @@ function focusQuestion(question: QuestionSummary) {
 
 watch(
   () => ui.activePaperId,
-  () => {
+  (id) => {
     draftBox.value = null
     pendingBoxes.value = []
     void loadDocument()
+    if (id && route.path.startsWith('/papers/')) void router.replace(`/papers/${id}/cut`)
   }
 )
 
@@ -388,6 +392,9 @@ watch([page, zoom], () => {
 })
 
 onMounted(() => {
+  // 路由是唯一事实来源：直接进入 /papers/:paperId/cut 时按路由参数选中试卷
+  const routePaperId = Number(route.params.paperId)
+  if (routePaperId && routePaperId !== ui.activePaperId) ui.activePaperId = routePaperId
   if (stageRef.value) {
     resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
@@ -468,7 +475,7 @@ onBeforeUnmount(() => {
           <div class="empty-icon"><Scissors :size="24" /></div>
           <div class="empty-title">还没有选择试卷</div>
           <div class="empty-desc">先导入一份 PDF 或 Word 试卷，再回来进行框选切割。</div>
-          <button class="btn btn-primary" style="margin-top: 6px" @click="ui.view = 'import'">去导入试卷</button>
+          <button class="btn btn-primary" style="margin-top: 6px" @click="router.push('/papers')">去导入试卷</button>
         </div>
 
         <div v-else-if="loadError" class="empty" style="margin: auto">

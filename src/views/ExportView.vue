@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -44,6 +45,7 @@ import QuestionThumb from '../components/QuestionThumb.vue'
 import { useExportPreferences } from '../stores/preferences'
 import type { ExportOptions, Question, QuestionSummary } from '../types'
 
+const router = useRouter()
 const preferences = useExportPreferences()
 const format = computed({
   get: () => preferences.format,
@@ -185,7 +187,7 @@ function goToQuestion(question: QuestionSummary) {
   preflightOpen.value = false
   ui.pendingPaperId = question.id
   ui.activeQuestionId = question.id
-  ui.view = 'bank'
+  void router.push('/library')
 }
 
 function addQuestion(id: number) {
@@ -378,7 +380,7 @@ async function exportWithAvailableContent() {
         <span class="hint"
           >已选 <strong style="color: var(--text)">{{ selectedQuestions.length }}</strong> 道题</span
         >
-        <button class="btn btn-ghost btn-sm" @click="ui.view = 'bank'"><ArrowLeft :size="13" /> 返回题库挑选</button>
+        <button class="btn btn-ghost btn-sm" @click="router.push('/library')"><ArrowLeft :size="13" /> 返回题库挑选</button>
         <button
           class="btn btn-ghost btn-sm"
           :disabled="!totalQuestions || ui.exportIds.length === totalQuestions"
@@ -429,7 +431,7 @@ async function exportWithAvailableContent() {
           <div class="empty-title">还没有选择题目</div>
           <div class="empty-desc">到题库勾选题目，或使用上方「从题库添加」快速挑选。选中的题目会按下面的顺序排版。</div>
           <div style="display: flex; gap: 8px; margin-top: 6px">
-            <button class="btn btn-primary" @click="ui.view = 'bank'">去题库挑选</button>
+            <button class="btn btn-primary" @click="router.push('/library')">去题库挑选</button>
             <button class="btn" @click="showLibrary = true"><Plus :size="14" /> 从题库添加</button>
           </div>
         </div>
@@ -1005,13 +1007,6 @@ async function exportWithAvailableContent() {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: #f8f9fc;
-}
-.content-missing-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
 }
 .content-missing-empty {
   display: flex;

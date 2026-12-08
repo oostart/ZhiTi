@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
 
 const hoisted = vi.hoisted(() => ({
   state: {
@@ -9,7 +8,7 @@ const hoisted = vi.hoisted(() => ({
     questions: [{ id: 1 }, { id: 2 }],
     knowledge: [{ id: 1 }, { id: 2 }, { id: 3 }]
   },
-  ui: { view: 'settings' as string, helpOpen: false },
+  ui: { settingsOpen: true, helpOpen: false },
   dbInfo: {
     dataDir: 'C:/zhiti-data',
     schemaVersion: 3,
@@ -47,20 +46,22 @@ vi.mock('../../src/utils/storage', () => ({
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }))
 
-import SettingsView from '../../src/views/SettingsView.vue'
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+
+import SettingsDialog from '../../src/components/settings/SettingsDialog.vue'
 import { normalizeAiSettings } from '../../src/ai'
 
 function mountSettings() {
   hoisted.state.settings = { ai: normalizeAiSettings(undefined) }
-  return mount(SettingsView, { global: { stubs: { teleport: true } } })
+  return mount(SettingsDialog, { global: { stubs: { teleport: true } } })
 }
 
-describe('设置页分栏布局', () => {
+describe('设置弹窗分区导航', () => {
   it('默认显示模型分区，左侧提供三个导航项', () => {
     const wrapper = mountSettings()
-    const railLabels = wrapper.findAll('.rail-item').map((item) => item.text())
-    expect(railLabels).toEqual(['模型', '本地数据', '关于'])
-    expect(wrapper.findAll('.rail-item')[0].classes()).toContain('active')
+    const navLabels = wrapper.findAll('.nav-cell').map((item) => item.text())
+    expect(navLabels).toEqual(['模型', '本地数据', '关于'])
+    expect(wrapper.findAll('.nav-cell')[0].classes()).toContain('active')
     expect(wrapper.text()).toContain('默认模型')
     expect(wrapper.text()).toContain('添加模型提供商')
     expect(wrapper.text()).toContain('还没有配置任何模型提供商')
@@ -68,8 +69,8 @@ describe('设置页分栏布局', () => {
 
   it('切换到本地数据分区', async () => {
     const wrapper = mountSettings()
-    await wrapper.findAll('.rail-item')[1].trigger('click')
-    await nextTick()
+    await wrapper.findAll('.nav-cell')[1].trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('数据存放目录')
     expect(wrapper.text()).toContain('C:/zhiti-data')
     expect(wrapper.text()).not.toContain('添加模型提供商')
@@ -77,8 +78,8 @@ describe('设置页分栏布局', () => {
 
   it('切换到关于分区并显示版本信息', async () => {
     const wrapper = mountSettings()
-    await wrapper.findAll('.rail-item')[2].trigger('click')
-    await nextTick()
+    await wrapper.findAll('.nav-cell')[2].trigger('click')
+    await flushPromises()
     expect(wrapper.text()).toContain('应用标识')
     expect(wrapper.text()).toContain('com.studysi.zhiti')
     expect(wrapper.text()).toContain('模型配置提示')

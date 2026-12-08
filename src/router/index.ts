@@ -9,7 +9,6 @@ export const router = createRouter({
     { path: '/papers/:paperId/cut', name: 'cut', component: () => import('../views/CutView.vue') },
     { path: '/library', name: 'library', component: () => import('../views/BankView.vue') },
     { path: '/export', name: 'export', component: () => import('../views/ExportView.vue') },
-    { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/papers' }
   ]
 })

@@ -21,8 +21,6 @@ import { disposeAllSources } from './utils/source'
 import type { AiCredentialChange, AiProviderConfig, AiRoute, AiSettings } from './ai/types'
 import type { AppSettings, KnowledgePoint, Paper, Question, QuestionSummary, Region } from './types'
 
-export type ViewKey = 'import' | 'cut' | 'bank' | 'export' | 'settings'
-
 /** 标记「添加答案」模式是否进行中；仅用于刷新后提示，不保存区域数据 */
 export const PENDING_ANSWER_FLAG = 'zhiti.pending-answer'
 
@@ -36,7 +34,6 @@ export interface PendingAnswer {
 }
 
 export interface UiState {
-  view: ViewKey
   activePaperId: number | null
   activeQuestionId: number | null
   /** 从其他视图跳入题库后，需要自动打开的题目文档 id */
@@ -51,6 +48,8 @@ export interface UiState {
   /** 全局命令面板与快捷键说明 */
   paletteOpen: boolean
   helpOpen: boolean
+  /** 设置弹窗开关（设置不再是独立路由页面） */
+  settingsOpen: boolean
   /** 自动切题弹窗当前针对的试卷；null 表示关闭 */
   autoSegmentPaperId: number | null
 }
@@ -80,7 +79,6 @@ export const state = reactive({
 })
 
 export const ui = reactive<UiState>({
-  view: 'import',
   activePaperId: null,
   activeQuestionId: null,
   pendingPaperId: null,
@@ -91,6 +89,7 @@ export const ui = reactive<UiState>({
   activePendingAnswerId: null,
   paletteOpen: false,
   helpOpen: false,
+  settingsOpen: false,
   autoSegmentPaperId: null
 })
 
@@ -145,14 +144,6 @@ function updateSummary(question: Question): void {
   const index = state.questions.findIndex((item) => item.id === question.id)
   if (index >= 0) state.questions[index] = summary
   else state.questions.push(summary)
-}
-
-/** 一键识别等后台任务更新数据库后，同步已打开的草稿详情缓存 */
-export function refreshCachedQuestion(id: number, question: Question): void {
-  state.details.set(id, markRaw(question))
-  touchDetail(id)
-  state.detailVersion += 1
-  updateSummary(question)
 }
 
 /** 「一键识别」批量任务状态：放在 store 中，切换视图后任务与进度仍然保留 */

@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { Check, ChevronDown, Settings2, Sparkles } from 'lucide-vue-next'
 import { toast } from '../composables/toast'
-import { aiCredentialMask, aiModelLabel, selectAiModel, state } from '../store'
+import { aiCredentialMask, aiModelLabel, selectAiModel, state, ui } from '../store'
 import { resolveSelection, selectionOptions } from '../ai'
 import type { AiSelectionOption } from '../ai'
 
 /**
  * 顶栏模型选择器：显示当前默认模型，下拉按服务商分组切换。
  * 与 DSH 的模型选择器语义一致：选中的模型成为新任务的默认值；
- * 未配置密钥的服务商仍然可选，但用圆点标出状态，点击后到设置页补密钥。
+ * 未配置密钥的服务商仍然可选，但用圆点标出状态，点击后到设置弹窗补密钥。
  */
 
-const router = useRouter()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 
@@ -64,7 +62,7 @@ async function choose(option: AiSelectionOption): Promise<void> {
 
 function manage(): void {
   open.value = false
-  void router.push('/settings')
+  ui.settingsOpen = true
 }
 
 function onDocumentPointerDown(event: MouseEvent): void {

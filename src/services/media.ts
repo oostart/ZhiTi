@@ -88,9 +88,3 @@ export function toArrayBuffer(value: ArrayBuffer | Uint8Array | number[]): Array
   }
   return new Uint8Array(value).buffer
 }
-
-export function clearMediaCaches(): void {
-  mediaCache.clear()
-  uploadCache.clear()
-  inflight.clear()
-}

@@ -363,7 +363,7 @@ const description = computed(() =>
 </script>
 
 <template>
-  <AppModal :title="title" :width="720" @close="emit('close')">
+  <AppModal :title="title" :width="720" :z-index="1100" @close="emit('close')">
     <template #description>{{ description }}</template>
 
     <div class="editor">
@@ -457,7 +457,7 @@ const description = computed(() =>
               <Eye v-else :size="15" />
             </button>
           </div>
-          <div v-if="keyWarning" class="hint" style="color: #dc2626; margin-top: 6px">{{ keyWarning }}</div>
+          <div v-if="keyWarning" class="hint" style="color: var(--zt-state-error); margin-top: 6px">{{ keyWarning }}</div>
           <div class="key-status" :class="{ warning: security.keyStorage === 'plain' }">{{ keyStatusText }}</div>
           <div v-if="savedMask && !keyDraft" class="key-actions">
             <button v-if="!keyRemoving" class="btn btn-ghost btn-sm" @click="stageRemoveKey">清除已保存密钥</button>
@@ -569,7 +569,7 @@ const description = computed(() =>
             保守推断，保存后可在模型「选项」里逐项修改。
           </div>
           <div v-if="discovery.loading" class="hint"><Loader2 :size="12" class="spin" /> 正在询问端点…</div>
-          <div v-else-if="discovery.error" class="hint" style="color: #dc2626">{{ discovery.error }}</div>
+          <div v-else-if="discovery.error" class="hint" style="color: var(--zt-state-error)">{{ discovery.error }}</div>
           <template v-else>
             <div class="discovery-search">
               <Search :size="13" />
@@ -639,16 +639,16 @@ const description = computed(() =>
   gap: 12px;
 }
 .mono {
-  font-family: ui-monospace, monospace;
+  font-family: var(--zt-font-code);
   font-size: 12.5px;
 }
 .protocol-chip {
   padding: 8px 11px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  border-radius: 8px;
+  border: var(--zt-hairline) solid var(--zt-border-l3);
+  background: var(--zt-bg-module-platform);
+  border-radius: var(--zt-radius-sm);
   font-size: 12.5px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 .key-box {
   position: relative;
@@ -670,7 +670,7 @@ const description = computed(() =>
   place-items: center;
 }
 .key-toggle:hover {
-  background: #f2f4fa;
+  background: var(--zt-interactive-bg-hover);
 }
 .key-status {
   margin-top: 5px;
@@ -703,9 +703,9 @@ const description = computed(() =>
   align-items: center;
   gap: 6px;
   padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: #fbfcfe;
+  border: var(--zt-hairline) solid var(--zt-border-l3);
+  border-radius: var(--zt-radius-sm);
+  background: var(--zt-bg-layer-2);
   flex-wrap: wrap;
 }
 .model-order {
@@ -759,9 +759,9 @@ const description = computed(() =>
 }
 .discovery {
   margin-top: 6px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #fafbfe;
+  border: var(--zt-hairline) solid var(--zt-border-l3);
+  border-radius: var(--zt-radius-md);
+  background: var(--zt-bg-layer-2);
   padding: 10px 12px;
 }
 .discovery-head {
@@ -812,12 +812,12 @@ const description = computed(() =>
   color: var(--success);
 }
 .test-result.err {
-  color: #b91c1c;
+  color: var(--zt-state-error);
 }
 .issues {
   margin-top: 6px;
   font-size: 12px;
-  color: #b45309;
+  color: var(--zt-state-warn-label);
   line-height: 1.6;
 }
 .spin {

@@ -31,7 +31,16 @@ const actions: PaletteItem[] = [
   { id: 'nav-papers', label: '试卷库', hint: '导入、管理试卷', group: '导航', run: () => go('/papers') },
   { id: 'nav-library', label: '题库', hint: '搜索、校对、批量识别', group: '导航', run: () => go('/library') },
   { id: 'nav-export', label: '题目导出', hint: 'PDF / Word / PPT / ZIP', group: '导航', run: () => go('/export') },
-  { id: 'nav-settings', label: '设置', hint: 'AI 接口与本地数据', group: '导航', run: () => go('/settings') },
+  {
+    id: 'nav-settings',
+    label: '设置',
+    hint: 'AI 接口与本地数据',
+    group: '导航',
+    run: () => {
+      close()
+      ui.settingsOpen = true
+    }
+  },
   {
     id: 'action-import',
     label: '导入新试卷',
@@ -56,7 +65,6 @@ const items = computed<PaletteItem[]>(() => {
       group: '试卷',
       run: () => {
         ui.activePaperId = paper.id
-        ui.view = 'cut'
         close()
         void router.push(`/papers/${paper.id}/cut`)
       }
@@ -78,7 +86,6 @@ const items = computed<PaletteItem[]>(() => {
         run: () => {
           ui.pendingPaperId = question.id
           ui.activeQuestionId = question.id
-          ui.view = 'bank'
           close()
           void router.push('/library')
         }
@@ -183,7 +190,7 @@ function indexOf(item: PaletteItem): number {
 .palette-mask {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 1200;
   background: rgba(15, 23, 42, 0.28);
   backdrop-filter: blur(2px);
   display: flex;

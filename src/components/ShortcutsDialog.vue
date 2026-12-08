@@ -17,7 +17,7 @@ const shortcuts: { keys: string[]; label: string }[] = [
 </script>
 
 <template>
-  <AppModal v-if="ui.helpOpen" title="快捷键" :width="560" :z-index="130" @close="ui.helpOpen = false">
+  <AppModal v-if="ui.helpOpen" title="快捷键" :width="560" :z-index="1250" @close="ui.helpOpen = false">
     <template #description>熟悉这些按键可以明显加快日常组卷与校对。</template>
     <div class="shortcut-list">
       <div v-for="item in shortcuts" :key="item.label" class="shortcut-row">

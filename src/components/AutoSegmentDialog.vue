@@ -18,13 +18,12 @@ function startManual(): void {
   close()
   if (!id) return
   ui.activePaperId = id
-  ui.view = 'cut'
   void router.push(`/papers/${id}/cut`)
 }
 </script>
 
 <template>
-  <AppModal v-if="ui.autoSegmentPaperId != null" title="自动切题（即将上线）" :width="620" :z-index="96" @close="close">
+  <AppModal v-if="ui.autoSegmentPaperId != null" title="自动切题（即将上线）" :width="620" :z-index="1070" @close="close">
     <template #description> 为「{{ paper?.title || '当前试卷' }}」自动识别题目边界，预览确认后批量写入题库。 </template>
 
     <div class="auto-list">

@@ -545,7 +545,7 @@ onMounted(() =>
           v-if="pendingImage"
           title="用图片替换答案文字？"
           :width="440"
-          :z-index="95"
+          :z-index="1060"
           @close="pendingImage = ''"
         >
           <template #description>
@@ -560,13 +560,13 @@ onMounted(() =>
           </template>
         </AppModal>
 
-        <AppModal v-if="answerPreview" title="答案图片预览" :width="720" :z-index="95" @close="answerPreview = ''">
+        <AppModal v-if="answerPreview" title="答案图片预览" :width="720" :z-index="1060" @close="answerPreview = ''">
           <div class="paper-answer-preview">
             <img :src="answerPreview" alt="答案图片" />
           </div>
         </AppModal>
 
-        <AppModal v-if="figurePreview" title="答案插图预览" :width="760" :z-index="95" @close="figurePreview = null">
+        <AppModal v-if="figurePreview" title="答案插图预览" :width="760" :z-index="1060" @close="figurePreview = null">
           <div class="paper-answer-figure-preview" :style="figurePreviewStyle" />
         </AppModal>
       </div>
