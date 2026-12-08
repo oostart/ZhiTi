@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { FileText, Pencil, Plus, ScanSearch, Scissors, Search, Trash2 } from 'lucide-vue-next'
+import { FileText, Pencil, Plus, ScanSearch, Scissors, Search, Trash2, X } from 'lucide-vue-next'
 import AppModal from '../components/AppModal.vue'
 import ImportDialog from '../components/papers/ImportDialog.vue'
 import { deletePaper, questionCountByPaper, state, ui, updatePaper } from '../store'
@@ -139,6 +139,7 @@ onMounted(() => {
         <div class="search-box papers-search">
           <Search :size="15" class="search-icon" />
           <input v-model="keyword" class="search-input" placeholder="搜索试卷标题、学科或年级…" />
+          <button v-if="keyword" class="clear-btn" title="清空搜索" @click="keyword = ''"><X :size="13" /></button>
         </div>
         <select v-model="sortBy" class="select papers-sort">
           <option value="new">最近导入</option>
@@ -268,8 +269,7 @@ onMounted(() => {
 
 <style scoped>
 .papers-page {
-  max-width: 1040px;
-  margin: 0 auto;
+  /* 与顶栏标题同一条左基线：内容贴住工作区左边距，不再居中留出大片空白 */
   width: 100%;
 }
 .papers-toolbar {

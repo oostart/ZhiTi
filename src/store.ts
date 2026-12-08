@@ -1,8 +1,24 @@
 import { computed, markRaw, reactive } from 'vue'
 import { repository, summaryOf } from './services/repository'
 import { hasContentDoc } from './utils/contentDoc'
-import { deleteStoredAiKey, getStoredAiKey, setStoredAiKey } from './utils/secrets'
+import {
+  apiKeyIssue,
+  cloneProvider,
+  maskApiKey,
+  normalizeAiSettings,
+  providerIssues,
+  readCredentials,
+  removeCredential,
+  removeProvider,
+  resolveSelection,
+  sanitizeApiKey,
+  setDefaultModel,
+  setTemperature,
+  upsertProvider,
+  writeCredential
+} from './ai'
 import { disposeAllSources } from './utils/source'
+import type { AiCredentialChange, AiProviderConfig, AiRoute, AiSettings } from './ai/types'
 import type { AppSettings, KnowledgePoint, Paper, Question, QuestionSummary, Region } from './types'
 
 export type ViewKey = 'import' | 'cut' | 'bank' | 'export' | 'settings'
@@ -39,16 +55,7 @@ export interface UiState {
   autoSegmentPaperId: number | null
 }
 
-const defaultSettings: AppSettings = {
-  ai: {
-    provider: 'deepseek',
-    baseUrl: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
-    visionModel: '',
-    apiKey: '',
-    temperature: 0.2
-  }
-}
+const defaultSettings: AppSettings = { ai: normalizeAiSettings(undefined) }
 
 const DETAIL_LIMIT = 8
 
@@ -56,6 +63,9 @@ const DETAIL_LIMIT = 8
 export type KeyStorage = 'unknown' | 'keyring' | 'plain' | 'none'
 
 export const security = reactive({ keyStorage: 'unknown' as KeyStorage })
+
+/** 已加载的凭据（引用 → 明文），只存在于内存；界面只能通过掩码函数读取。 */
+const aiCredentials = reactive<Record<string, string>>({})
 
 export const state = reactive({
   ready: false,
@@ -317,39 +327,128 @@ async function cleanupLegacyPresetKnowledge(): Promise<void> {
   await repository.setSetting(PRESET_CLEANUP_KEY, true)
 }
 
-function withoutApiKey(settings: AppSettings): AppSettings {
-  return { ...settings, ai: { ...settings.ai, apiKey: '' } }
+/** 读取某个服务商的明文密钥（只在内存里；未加载或未配置时为空串）。 */
+export function aiKeyFor(providerId: string): string {
+  const provider = state.settings.ai.providers[providerId]
+  if (!provider) return ''
+  return sanitizeApiKey(aiCredentials[provider.credentialRef] ?? provider.plainKey ?? '')
+}
+
+/** 已保存密钥的掩码预览：界面只能拿到掩码，拿不到明文。 */
+export function aiCredentialMask(providerId: string): string | null {
+  const value = aiKeyFor(providerId)
+  return value ? maskApiKey(value) : null
 }
 
 /**
- * 密钥优先放进系统凭据管理器：
- * - 旧版本明文密钥会在首次启动时迁移，并从设置表中删除；
- * - 凭据管理器不可用时保留明文并标记，保证功能不中断。
+ * 解析当前默认模型对应的请求路由；未选择模型或没有密钥时返回 null。
+ *
+ * 界面先用它做统一的前置判断，再把路由交给 chat()/任务函数：
+ * 请求层不再从设置里自己找 baseUrl/model/apiKey。
  */
-async function hydrateApiKey(): Promise<void> {
-  const legacyKey = state.settings.ai.apiKey.trim()
-  if (legacyKey) {
-    try {
-      await setStoredAiKey(legacyKey)
-      security.keyStorage = 'keyring'
-      state.settings.ai.apiKey = legacyKey
-      await repository.saveSettings(withoutApiKey(state.settings))
-    } catch {
-      security.keyStorage = 'plain'
-    }
+export function aiRoute(): AiRoute | null {
+  const resolved = resolveSelection(state.settings.ai)
+  if (!resolved) return null
+  const apiKey = aiKeyFor(resolved.provider.id)
+  if (!apiKey) return null
+  return {
+    provider: resolved.provider.id,
+    displayName: resolved.provider.displayName,
+    api: resolved.provider.api,
+    baseURL: resolved.provider.baseURL,
+    model: resolved.model.id,
+    input: [...resolved.model.input],
+    apiKey,
+    temperature: state.settings.ai.temperature
+  }
+}
+
+/** 当前模型的展示文案，供顶栏选择器使用。 */
+export function aiModelLabel(): string {
+  const resolved = resolveSelection(state.settings.ai)
+  return resolved ? resolved.model.name || resolved.model.id : '选择模型'
+}
+
+async function persistAiSettings(next: AiSettings): Promise<void> {
+  state.settings.ai = next
+  await repository.saveSettings(state.settings)
+}
+
+/** 写入一个服务商的密钥：凭据管理器优先，不可用时保留明文兜底。 */
+async function storeProviderCredential(provider: AiProviderConfig, raw: string): Promise<void> {
+  const key = sanitizeApiKey(raw)
+  if (!key) {
+    await clearProviderCredential(provider)
     return
   }
+  const issue = apiKeyIssue(key)
+  if (issue) throw new Error(issue)
   try {
-    const stored = await getStoredAiKey()
-    if (stored) {
-      state.settings.ai.apiKey = stored
-      security.keyStorage = 'keyring'
-    } else {
-      security.keyStorage = 'none'
-    }
+    await writeCredential(provider.credentialRef, key)
+    aiCredentials[provider.credentialRef] = key
+    security.keyStorage = 'keyring'
+    delete provider.plainKey
+  } catch {
+    // 凭据管理器不可用时保留 plainKey 兜底，保证 AI 功能不中断
+    provider.plainKey = key
+    aiCredentials[provider.credentialRef] = key
+    security.keyStorage = 'plain'
+  }
+}
+
+/** 删除一个服务商的密钥；幂等。 */
+async function clearProviderCredential(provider: AiProviderConfig): Promise<void> {
+  delete aiCredentials[provider.credentialRef]
+  delete provider.plainKey
+  try {
+    await removeCredential(provider.credentialRef)
+    if (!Object.keys(aiCredentials).length) security.keyStorage = 'none'
   } catch {
     security.keyStorage = 'plain'
   }
+}
+
+/**
+ * 启动时读取凭据：
+ * 1. 读取全部引用凭据到内存，供 aiRoute() 同步解析；
+ * 2. 用设置里的 `plainKey` 兜底（凭据管理器不可用时仍能用）。
+ *
+ * 旧版密钥（单个密钥字符串、按服务商名平铺的 map、设置里的明文 apiKey）
+ * 一律不迁移，用户重新填写即可。
+ */
+async function hydrateAiCredentials(): Promise<void> {
+  const providers = Object.values(state.settings.ai.providers)
+  let plainFallback = false
+  try {
+    Object.assign(aiCredentials, await readCredentials())
+  } catch {
+    plainFallback = true
+  }
+  // 凭据管理器不可用时，用设置里的明文兜底保证本机仍能用
+  for (const provider of providers) {
+    const fallback = sanitizeApiKey(provider.plainKey ?? '')
+    if (fallback) aiCredentials[provider.credentialRef] = fallback
+  }
+  if (plainFallback) security.keyStorage = 'plain'
+  else security.keyStorage = Object.keys(aiCredentials).length ? 'keyring' : 'none'
+}
+
+/** 旧版设置里可能残留的明文密钥字段名（归一化时已丢弃，只用于覆盖写入一次）。 */
+function hasLegacyKeyMaterial(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false
+  const ai = (raw as Record<string, unknown>).ai
+  if (!ai || typeof ai !== 'object') return false
+  const entry = ai as Record<string, unknown>
+  if (typeof entry.apiKey === 'string' && entry.apiKey) return true
+  const profiles = entry.profiles
+  if (!profiles || typeof profiles !== 'object') return false
+  for (const value of Object.values(profiles as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue
+    const profile = value as Record<string, unknown>
+    if (typeof profile.apiKey === 'string' && profile.apiKey) return true
+    if (typeof profile.plainKey === 'string' && profile.plainKey) return true
+  }
+  return false
 }
 
 export async function initStore(): Promise<void> {
@@ -363,9 +462,11 @@ export async function initStore(): Promise<void> {
   state.papers = papers.sort((a, b) => b.created_at.localeCompare(a.created_at))
   state.questions = questions.sort((a, b) => a.order - b.order)
   state.knowledge = knowledge.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
-  state.settings = settings ? { ai: { ...defaultSettings.ai, ...settings.ai } } : structuredClone(defaultSettings)
+  state.settings = { ai: normalizeAiSettings(settings?.ai) }
 
-  await hydrateApiKey()
+  await hydrateAiCredentials()
+  // 旧版明文密钥不迁移：归一化后已从内存状态里丢弃，这里把旧字段从设置行覆盖掉
+  if (hasLegacyKeyMaterial(settings)) await repository.saveSettings(state.settings)
   await cleanupLegacyPresetKnowledge()
   state.ready = true
 }
@@ -388,37 +489,49 @@ export async function reloadStore(): Promise<void> {
   ui.pendingAnswers = []
   ui.activePendingAnswerId = null
   sessionStorage.removeItem(PENDING_ANSWER_FLAG)
+  for (const ref of Object.keys(aiCredentials)) delete aiCredentials[ref]
+  security.keyStorage = 'unknown'
   await disposeAllSources()
   await initStore()
 }
 
-export async function saveSettings(patch: Partial<AppSettings>): Promise<void> {
-  const next: AppSettings = {
-    ...state.settings,
-    ...patch,
-    ai: { ...state.settings.ai, ...(patch.ai ?? {}) }
-  }
-  const key = next.ai.apiKey.trim()
-  let persisted = next
-  if (key) {
-    try {
-      await setStoredAiKey(key)
-      security.keyStorage = 'keyring'
-      persisted = withoutApiKey(next)
-    } catch {
-      security.keyStorage = 'plain'
-    }
-  } else {
-    try {
-      await deleteStoredAiKey()
-      security.keyStorage = 'none'
-      persisted = withoutApiKey(next)
-    } catch {
-      security.keyStorage = 'plain'
-    }
-  }
-  state.settings = next
-  await repository.saveSettings(persisted)
+/**
+ * 保存一个服务商（新增或编辑）及其凭据变更。
+ *
+ * 密钥语义与 DSH 一致：`keep` 保留已存密钥，`set` 整项替换，`remove` 删除；
+ * 明文只在传参的这一刻存在，随后写入凭据管理器并从草稿中清掉。
+ */
+export async function saveAiProvider(draft: AiProviderConfig, change: AiCredentialChange): Promise<void> {
+  const provider = cloneProvider(draft)
+  const existing = state.settings.ai.providers[provider.id]
+  delete provider.plainKey
+  // 草稿不携带明文；沿用设置里已有的兜底，由本次凭据变更决定去留
+  if (change.kind === 'keep' && existing?.plainKey) provider.plainKey = existing.plainKey
+
+  const issues = providerIssues(provider)
+  if (issues.length) throw new Error(issues[0])
+
+  if (change.kind === 'set') await storeProviderCredential(provider, change.value)
+  if (change.kind === 'remove') await clearProviderCredential(provider)
+
+  await persistAiSettings(upsertProvider(state.settings.ai, provider))
+}
+
+/** 删除一个服务商；默认模型指向它时自动退回第一个可用模型。 */
+export async function removeAiProvider(id: string): Promise<void> {
+  const provider = state.settings.ai.providers[id]
+  if (provider) await clearProviderCredential(provider)
+  await persistAiSettings(removeProvider(state.settings.ai, id))
+}
+
+/** 设置默认模型（新任务使用）。 */
+export async function selectAiModel(selection: { provider: string; model: string }): Promise<void> {
+  await persistAiSettings(setDefaultModel(state.settings.ai, selection))
+}
+
+/** 保存温度；越界值收敛到 0~1。 */
+export async function saveAiTemperature(value: number): Promise<void> {
+  await persistAiSettings(setTemperature(state.settings.ai, value))
 }
 
 export async function createPaper(input: {

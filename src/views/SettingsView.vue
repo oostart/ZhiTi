@@ -1,43 +1,26 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import {
-  Archive,
-  Database,
-  Eraser,
-  Eye,
-  EyeOff,
-  FolderOpen,
-  Loader2,
-  PlugZap,
-  Save,
-  Sparkles,
-  Trash2
-} from 'lucide-vue-next'
+import { onMounted, ref } from 'vue'
+import { Archive, Database, Eraser, FolderOpen, Info, Loader2, Sparkles, Trash2 } from 'lucide-vue-next'
 import { open } from '@tauri-apps/plugin-dialog'
 import AppModal from '../components/AppModal.vue'
-import { reloadStore, saveSettings, security, state, ui } from '../store'
+import AiModelsSection from '../components/settings/AiModelsSection.vue'
+import { reloadStore, state, ui } from '../store'
 import { repository } from '../services/repository'
-import { PROVIDER_PRESETS, testConnection } from '../utils/ai'
 import { backupData, changeDataDir, getDbInfo, getStorageState, openDataDir, type DbInfo } from '../utils/storage'
 import { toast } from '../composables/toast'
 import { APP_VERSION } from '../constants'
 
-const ai = reactive({ ...state.settings.ai })
+/** 设置页分区：左侧导航切换，右侧内容整宽显示。 */
+type SectionKey = 'models' | 'data' | 'about'
 
-/** 非 https 的远端地址会明文发送密钥：设置页即时提示（本机回环的本地模型除外） */
-const baseUrlInsecure = computed(() => {
-  try {
-    const url = new URL(ai.baseUrl.trim())
-    if (url.protocol === 'https:') return false
-    if (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname)) return false
-    return true
-  } catch {
-    return false
-  }
-})
-const showKey = ref(false)
-const saving = ref(false)
-const testing = ref(false)
+const sections: { key: SectionKey; label: string; icon: typeof Sparkles }[] = [
+  { key: 'models', label: '模型', icon: Sparkles },
+  { key: 'data', label: '本地数据', icon: Database },
+  { key: 'about', label: '关于', icon: Info }
+]
+
+const active = ref<SectionKey>('models')
+
 const dataDir = ref('')
 const dbInfo = ref<DbInfo | null>(null)
 const pendingDir = ref('')
@@ -45,66 +28,6 @@ const applyingDir = ref(false)
 const backingUp = ref(false)
 const cleaning = ref(false)
 const confirmClear = ref(false)
-
-const providerOptions: { key: 'deepseek' | 'qwen' | 'custom'; label: string }[] = [
-  { key: 'deepseek', label: 'DeepSeek' },
-  { key: 'qwen', label: '通义千问' },
-  { key: 'custom', label: '自定义（OpenAI 兼容）' }
-]
-
-const keyStatus = computed(() => {
-  if (!ai.apiKey.trim()) return '尚未设置密钥'
-  if (security.keyStorage === 'keyring') return '已保存到系统凭据管理器'
-  if (security.keyStorage === 'plain') return '当前系统无法使用凭据管理器，密钥会以明文保存在本地数据目录'
-  return '保存后写入系统凭据管理器'
-})
-
-function selectProvider(key: 'deepseek' | 'qwen' | 'custom') {
-  ai.provider = key
-  onProviderChange()
-}
-
-function onProviderChange() {
-  if (ai.provider === 'custom') return
-  const preset = PROVIDER_PRESETS[ai.provider]
-  ai.baseUrl = preset.baseUrl
-  ai.model = preset.model
-  ai.visionModel = preset.visionModel
-}
-
-async function saveAll() {
-  saving.value = true
-  try {
-    await saveSettings({ ai: { ...ai } })
-    toast(security.keyStorage === 'keyring' ? '设置已保存，密钥已存入系统凭据管理器' : '设置已保存到本地', 'success')
-  } catch (error) {
-    toast('保存失败：' + ((error as Error).message || '未知错误'), 'error')
-  } finally {
-    saving.value = false
-  }
-}
-
-async function clearKey() {
-  ai.apiKey = ''
-  await saveSettings({ ai: { ...ai } })
-  toast('已清除 API 密钥', 'success')
-}
-
-async function runTest() {
-  if (!ai.apiKey.trim()) {
-    toast('请先填写 API 密钥', 'warning')
-    return
-  }
-  testing.value = true
-  try {
-    const reply = await testConnection({ ...ai })
-    toast(`连接成功：${reply.slice(0, 40)}`, 'success', 4200)
-  } catch (error) {
-    toast((error as Error).message || '连接失败', 'error', 5600)
-  } finally {
-    testing.value = false
-  }
-}
 
 async function loadStorageInfo() {
   try {
@@ -181,7 +104,6 @@ async function applyDirChange() {
     dataDir.value = info.dataDir
     pendingDir.value = ''
     await reloadStore()
-    Object.assign(ai, state.settings.ai)
     await loadStorageInfo()
     toast('数据目录已切换到：' + info.dataDir, 'success', 4200)
   } catch (error) {
@@ -197,7 +119,7 @@ async function clearAllData() {
   ui.view = 'import'
   confirmClear.value = false
   await loadStorageInfo()
-  toast('题库数据已清空，AI 设置已保留', 'success', 3000)
+  toast('题库数据已清空，模型设置已保留', 'success', 3000)
 }
 
 onMounted(() => {
@@ -208,104 +130,28 @@ onMounted(() => {
 <template>
   <div class="view">
     <div class="workspace settings-page">
-      <div class="settings-grid">
-        <div>
-          <div class="card card-pad" style="margin-bottom: 16px">
-            <div class="section-title"><Sparkles :size="16" style="color: var(--accent)" /> AI 辅助接口</div>
-            <div class="hint" style="margin-bottom: 14px">
-              用于「答案生成」「知识点推荐」「题目理解」以及题目图片的结构化识别。接口采用 OpenAI
-              兼容格式，密钥优先保存在系统凭据管理器（Windows 凭据管理器 / macOS 钥匙串）中，不写入题库数据库。
-            </div>
-
-            <div class="field">
-              <label class="label">服务商</label>
-              <div class="segmented" style="width: 100%">
-                <button
-                  v-for="item in providerOptions"
-                  :key="item.key"
-                  style="flex: 1"
-                  :class="{ active: ai.provider === item.key }"
-                  @click="selectProvider(item.key)"
-                >
-                  {{ item.label }}
-                </button>
-              </div>
-            </div>
-
-            <div class="field">
-              <label class="label">接口地址 Base URL</label>
-              <input v-model="ai.baseUrl" class="input" placeholder="https://api.deepseek.com/v1" spellcheck="false" />
-              <div v-if="baseUrlInsecure" class="hint" style="color: #dc2626; margin-top: 6px">
-                当前地址不是 https，API 密钥将明文传输，已被禁止发送。请改用 https（本机 localhost 服务除外）。
-              </div>
-            </div>
-
-            <div class="row-2">
-              <div class="field">
-                <label class="label">模型</label>
-                <input v-model="ai.model" class="input" placeholder="deepseek-chat" spellcheck="false" />
-              </div>
-              <div class="field">
-                <label class="label">温度 · {{ ai.temperature.toFixed(2) }}</label>
-                <input
-                  v-model.number="ai.temperature"
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  style="width: 100%; accent-color: var(--accent); margin-top: 8px"
-                />
-              </div>
-            </div>
-
-            <div class="field">
-              <label class="label">视觉模型（识图用）</label>
-              <input
-                v-model="ai.visionModel"
-                class="input"
-                placeholder="如 qwen-vl-max；留空则使用上面的模型"
-                spellcheck="false"
-              />
-              <div class="hint" style="margin-top: 4px">
-                结构化识别需要支持图片输入的模型。留空时沿用上面的对话模型，如果该模型不支持识图，识别时会给出提示。
-              </div>
-            </div>
-
-            <div class="field">
-              <label class="label">API 密钥</label>
-              <div style="position: relative">
-                <input
-                  v-model="ai.apiKey"
-                  class="input"
-                  :type="showKey ? 'text' : 'password'"
-                  placeholder="sk-…"
-                  spellcheck="false"
-                  style="padding-right: 36px; font-family: ui-monospace, monospace"
-                />
-                <button class="key-toggle" @click="showKey = !showKey">
-                  <EyeOff v-if="showKey" :size="15" />
-                  <Eye v-else :size="15" />
-                </button>
-              </div>
-              <div class="key-status" :class="{ warning: security.keyStorage === 'plain' }">{{ keyStatus }}</div>
-            </div>
-
-            <div style="display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap">
-              <button class="btn btn-primary" :disabled="saving" @click="saveAll">
-                <Loader2 v-if="saving" :size="14" class="spin" />
-                <Save v-else :size="14" /> 保存设置
-              </button>
-              <button class="btn" :disabled="testing" @click="runTest">
-                <Loader2 v-if="testing" :size="14" class="spin" />
-                <PlugZap v-else :size="14" /> 测试连接
-              </button>
-              <button v-if="ai.apiKey" class="btn btn-ghost" @click="clearKey">清除密钥</button>
-            </div>
+      <div class="settings-layout">
+        <aside class="settings-rail">
+          <div class="rail-heading">设置</div>
+          <button
+            v-for="section in sections"
+            :key="section.key"
+            class="rail-item"
+            :class="{ active: active === section.key }"
+            @click="active = section.key"
+          >
+            <component :is="section.icon" :size="16" />
+            <span>{{ section.label }}</span>
+          </button>
+          <div class="rail-footer">
+            <span class="hint">知题 v{{ APP_VERSION }}</span>
           </div>
-        </div>
+        </aside>
 
-        <div>
-          <div class="card card-pad" style="margin-bottom: 16px">
+        <main class="settings-content">
+          <AiModelsSection v-if="active === 'models'" />
+
+          <div v-else-if="active === 'data'" class="card card-pad">
             <div class="section-title"><Database :size="16" style="color: var(--accent)" /> 本地数据</div>
             <div class="stat-grid">
               <div class="stat">
@@ -329,12 +175,12 @@ onMounted(() => {
               所有数据保存在本地文件夹中，不上传云端。备份或迁移时直接复制该目录即可。
             </div>
             <div class="divider" />
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+            <div class="row-between">
               <div>
-                <div style="font-size: 12.5px; font-weight: 600">数据存放目录</div>
+                <div class="row-title">数据存放目录</div>
                 <div class="hint" style="margin-top: 2px">题库、原始试卷文件与设置都保存在这里</div>
               </div>
-              <div style="display: flex; gap: 6px">
+              <div class="row-actions">
                 <button class="btn btn-sm" @click="openStorageDir"><FolderOpen :size="13" /> 打开目录</button>
                 <button class="btn btn-sm" @click="pickStorageDir">更改位置</button>
               </div>
@@ -353,9 +199,9 @@ onMounted(() => {
               </button>
             </div>
             <div class="divider" />
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+            <div class="row-between">
               <div>
-                <div style="font-size: 12.5px; font-weight: 600">清空题库数据</div>
+                <div class="row-title">清空题库数据</div>
                 <div class="hint" style="margin-top: 2px">删除全部试卷，题目和知识点（谨慎使用）</div>
               </div>
               <button
@@ -368,18 +214,31 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="card card-pad">
-            <div class="section-title"><Sparkles :size="16" style="color: var(--accent)" /> 关于</div>
-            <div class="about-row">
-              <span>版本</span><strong>{{ APP_VERSION }}</strong>
+          <template v-else>
+            <div class="card card-pad">
+              <div class="section-title"><Info :size="16" style="color: var(--accent)" /> 关于</div>
+              <div class="about-row">
+                <span>版本</span><strong>{{ APP_VERSION }}</strong>
+              </div>
+              <div class="about-row">
+                <span>数据格式</span><strong>v{{ dbInfo?.schemaVersion ?? '—' }}</strong>
+              </div>
+              <div class="about-row"><span>应用标识</span><strong>com.studysi.zhiti</strong></div>
+              <div class="about-row"><span>模型接入</span><strong>OpenAI 兼容协议</strong></div>
+              <button class="btn btn-sm" style="margin-top: 12px" @click="ui.helpOpen = true">查看快捷键</button>
             </div>
-            <div class="about-row">
-              <span>数据格式</span><strong>v{{ dbInfo?.schemaVersion ?? '—' }}</strong>
+
+            <div class="card card-pad" style="margin-top: 16px">
+              <div class="section-title"><Sparkles :size="16" style="color: var(--accent)" /> 模型配置提示</div>
+              <ul class="tips">
+                <li>识别题目、答案与图形需要模型勾选「图片」输入；纯文本模型只适合知识点与题目理解。</li>
+                <li>内置目录只提供端点与协议；模型目录初始为空，需「获取可用模型」或手动添加。</li>
+                <li>「获取可用模型」会实时询问服务商接口，列表以账号实际可用模型为准。</li>
+                <li>密钥保存在系统凭据管理器；设置里只保留引用，删除服务商时会一并删除它的密钥。</li>
+              </ul>
             </div>
-            <div class="about-row"><span>应用标识</span><strong>com.studysi.zhiti</strong></div>
-            <button class="btn btn-sm" style="margin-top: 10px" @click="ui.helpOpen = true">查看快捷键</button>
-          </div>
-        </div>
+          </template>
+        </main>
       </div>
     </div>
 
@@ -403,7 +262,7 @@ onMounted(() => {
       <template #description>此操作不可撤销，请确认已备份需要的题目和知识点。</template>
       <div class="hint">
         将删除 {{ state.papers.length }} 份试卷、{{ state.questions.length }} 道题目、{{ state.knowledge.length }}
-        个知识点及原始试卷文件缓存，AI 设置会保留。
+        个知识点及原始试卷文件缓存，模型设置会保留。
       </div>
       <template #actions>
         <button class="btn" @click="confirmClear = false">取消</button>
@@ -417,37 +276,81 @@ onMounted(() => {
 .settings-page {
   overflow: auto;
 }
-.settings-grid {
+.settings-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  max-width: 1180px;
-  margin: 0 auto;
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 20px;
+  /* 左对齐贴住工作区边距；只在超宽窗口下收一收内容宽度，表单不会拉得过长 */
+  max-width: 1320px;
   align-items: start;
 }
-.key-toggle {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
+
+/* ---------- 左侧分区导航 ---------- */
+.settings-rail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  min-height: 260px;
+}
+.rail-heading {
+  padding: 2px 10px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--text-3);
+}
+.rail-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
-  color: var(--text-3);
-  padding: 4px;
-  border-radius: 5px;
-  display: grid;
-  place-items: center;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
-.key-toggle:hover {
-  background: #f2f4fa;
+.rail-item:hover {
+  background: var(--surface-2);
 }
-.key-status {
-  margin-top: 5px;
-  font-size: 12px;
-  color: var(--text-3);
+.rail-item.active {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-weight: 600;
 }
-.key-status.warning {
-  color: var(--warning);
+.rail-footer {
+  margin-top: auto;
+  padding: 12px 10px 2px;
+  border-top: 1px dashed var(--border);
+}
+
+/* ---------- 右侧内容 ---------- */
+.settings-content {
+  min-width: 0;
+}
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.row-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.row-actions {
+  display: flex;
+  gap: 6px;
 }
 .data-size-line {
   margin-top: 8px;
@@ -464,7 +367,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 0;
+  padding: 6px 0;
   font-size: 12.5px;
   color: var(--text-3);
   border-bottom: 1px dashed var(--border);
@@ -508,12 +411,35 @@ onMounted(() => {
   color: var(--text-3);
   margin-top: 2px;
 }
+.tips {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.9;
+}
 .spin {
   animation: spin 0.8s linear infinite;
 }
-@media (max-width: 1100px) {
-  .settings-grid {
+
+/* 窄窗口：导航折叠为顶部横向标签，内容占满 */
+@media (max-width: 900px) {
+  .settings-layout {
     grid-template-columns: 1fr;
+  }
+  .settings-rail {
+    position: static;
+    flex-direction: row;
+    min-height: 0;
+    padding: 6px;
+    overflow-x: auto;
+  }
+  .rail-heading,
+  .rail-footer {
+    display: none;
+  }
+  .rail-item {
+    flex-shrink: 0;
   }
 }
 </style>

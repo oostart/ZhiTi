@@ -1,7 +1,7 @@
 import katex from 'katex'
 import 'katex/contrib/mhchem'
-import type { AiSettings, AnswerBlock, ContentDoc, ContentNode } from '../types'
-import { chat, type ChatMessage } from './ai'
+import type { AiRoute, AnswerBlock, ContentDoc, ContentNode } from '../types'
+import { chat, type ChatMessage } from '../ai'
 import { docToPlainText } from './contentDoc'
 import { loadImage } from './image'
 
@@ -55,7 +55,7 @@ const USER_PROMPT = [
 ].join('\n')
 
 /** 调用视觉模型识别一道题，并转换成带版式信息的结构化内容 */
-export async function recognizeQuestionLayout(config: AiSettings, imageDataUrl: string): Promise<LayoutResult> {
+export async function recognizeQuestionLayout(route: AiRoute, imageDataUrl: string): Promise<LayoutResult> {
   const messages: ChatMessage[] = [
     { role: 'system', content: SYSTEM_PROMPT },
     {
@@ -66,8 +66,7 @@ export async function recognizeQuestionLayout(config: AiSettings, imageDataUrl: 
       ]
     }
   ]
-  const raw = await chat(config, messages, {
-    model: (config.visionModel || '').trim() || config.model,
+  const raw = await chat(route, messages, {
     temperature: 0,
     maxTokens: 4096,
     timeoutMs: 90000
@@ -115,7 +114,7 @@ const ANSWER_USER_PROMPT = [
 ].join('\n')
 
 /** 识别参考答案：文字行 + 图片块（图片只保留坐标，渲染时从原图裁剪） */
-export async function recognizeAnswerLayout(config: AiSettings, imageDataUrl: string): Promise<AnswerLayoutResult> {
+export async function recognizeAnswerLayout(route: AiRoute, imageDataUrl: string): Promise<AnswerLayoutResult> {
   const messages: ChatMessage[] = [
     { role: 'system', content: ANSWER_SYSTEM_PROMPT },
     {
@@ -126,8 +125,7 @@ export async function recognizeAnswerLayout(config: AiSettings, imageDataUrl: st
       ]
     }
   ]
-  const raw = await chat(config, messages, {
-    model: (config.visionModel || '').trim() || config.model,
+  const raw = await chat(route, messages, {
     temperature: 0,
     maxTokens: 4096,
     timeoutMs: 90000
@@ -224,7 +222,7 @@ function extractJson(raw: string): unknown {
       }
     }
   }
-  throw new Error('识别结果不是有效 JSON，请重试或更换视觉模型')
+  throw new Error('识别结果不是有效 JSON，请重试或在「设置」中更换支持识图的模型')
 }
 
 function pickBlocks(payload: unknown): unknown[] {

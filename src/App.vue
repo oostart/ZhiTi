@@ -7,6 +7,7 @@ import CommandPalette from './components/CommandPalette.vue'
 import JobCenter from './components/JobCenter.vue'
 import ShortcutsDialog from './components/ShortcutsDialog.vue'
 import AutoSegmentDialog from './components/AutoSegmentDialog.vue'
+import AiModelPicker from './components/AiModelPicker.vue'
 import { initStore, PENDING_ANSWER_FLAG, state, ui, type ViewKey } from './store'
 import { changeDataDir, getStorageState, migrateData } from './utils/storage'
 import { toast } from './composables/toast'
@@ -50,7 +51,7 @@ const topbar = computed<{ title: string; subtitle: string }>(() => {
     }
   }
   if (path === '/settings') {
-    return { title: '设置', subtitle: '配置 AI 接口与本地数据' }
+    return { title: '设置', subtitle: '配置模型与本地数据' }
   }
   return { title: '试卷库', subtitle: `共 ${state.papers.length} 份试卷 · 导入试卷后即可开始切割` }
 })
@@ -238,6 +239,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <div class="topbar-sub">{{ topbar.subtitle }}</div>
         </div>
         <div class="topbar-actions">
+          <AiModelPicker />
           <button class="btn btn-ghost btn-sm" title="搜索与跳转（Ctrl+K）" @click="ui.paletteOpen = true">
             <Search :size="14" />
             <span>搜索</span>

@@ -24,6 +24,7 @@ import QuestionPaperView from '../components/QuestionPaperView.vue'
 import QuestionThumb from '../components/QuestionThumb.vue'
 import {
   addKnowledgePoint,
+  aiRoute,
   batchLayout,
   deleteQuestion,
   ensureQuestion,
@@ -37,7 +38,7 @@ import {
   type PendingAnswer
 } from '../store'
 import { toast } from '../composables/toast'
-import { analyzeQuestion, recommendKnowledge } from '../utils/ai'
+import { analyzeQuestion, recommendKnowledge } from '../ai'
 import {
   docToPlainText,
   hasContentDoc,
@@ -425,10 +426,14 @@ async function runAi(kind: 'knowledge' | 'analysis') {
   }
   aiBusy.value = kind
   try {
-    const config = state.settings.ai
+    const route = aiRoute()
+    if (!route) {
+      toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
+      return
+    }
     if (kind === 'knowledge') {
       const result = await recommendKnowledge(
-        config,
+        route,
         { text, subject, grade },
         state.knowledge.map((k) => k.name)
       )
@@ -445,7 +450,7 @@ async function runAi(kind: 'knowledge' | 'analysis') {
       dirty.value = true
       toast(`AI 推荐了 ${result.length} 个知识点：${result.join('、')}`, 'success', 4200)
     } else {
-      const result = await analyzeQuestion(config, {
+      const result = await analyzeQuestion(route, {
         text,
         subject,
         grade,
@@ -468,7 +473,9 @@ async function runAi(kind: 'knowledge' | 'analysis') {
 
 /** 题目文档「AI 识别答案」与切割页「添加答案」共用的识别流程，保证两条入口结果一致 */
 async function recognizeAnswer(imageDataUrl: string) {
-  return await recognizeAnswerLayout(state.settings.ai, imageDataUrl)
+  const route = aiRoute()
+  if (!route) throw new Error('请先在「设置」中添加模型提供商并填写 API 密钥')
+  return await recognizeAnswerLayout(route, imageDataUrl)
 }
 
 async function recognizeAnswerFromImage(imageDataUrl: string) {
@@ -545,8 +552,8 @@ function startAnswerFill() {
     return
   }
   answerPickError.value = ''
-  if (!state.settings.ai.apiKey.trim()) {
-    toast('请先在「设置」中填写 AI 接口与密钥', 'warning')
+  if (!aiRoute()) {
+    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
     return
   }
   if (target.answer.trim()) {
@@ -579,7 +586,9 @@ async function runAnswerFill(target: QuestionSummary, pending: PendingAnswer) {
       step = '原图识别'
       answerPickStep.value = '步骤 1/2 · 正在识别原图生成题目文档…'
       const layoutImage = await buildLayoutImage(question)
-      const layout = await recognizeQuestionLayout(state.settings.ai, layoutImage)
+      const route = aiRoute()
+      if (!route) throw new Error('请先在「设置」中添加模型提供商并填写 API 密钥')
+      const layout = await recognizeQuestionLayout(route, layoutImage)
       await updateQuestion(question.id, { content: layout.content, text: layout.text })
       question = (await ensureQuestion(target.id)) ?? question
     }
@@ -728,8 +737,9 @@ function openPaper() {
 async function runLayout() {
   pendingLayout.value = false
   if (!draft.value) return
-  if (!state.settings.ai.apiKey.trim()) {
-    toast('请先在「设置」中填写 AI 接口与密钥', 'warning')
+  const route = aiRoute()
+  if (!route) {
+    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
     return
   }
   const question = draft.value
@@ -738,7 +748,7 @@ async function runLayout() {
   try {
     const recognitionImage = await buildLayoutImage(question)
     layoutStatus.value = '正在请求视觉模型识别…'
-    const result = await recognizeQuestionLayout(state.settings.ai, recognitionImage)
+    const result = await recognizeQuestionLayout(route, recognitionImage)
     if (!draft.value || draft.value.id !== question.id) return
     draft.value.content = result.content
     draft.value.text = result.text
@@ -763,8 +773,8 @@ function startBatchLayout() {
     toast('已有识别任务进行中，请等待完成或先停止', 'info')
     return
   }
-  if (!state.settings.ai.apiKey.trim()) {
-    toast('请先在「设置」中填写 AI 接口与密钥', 'warning')
+  if (!aiRoute()) {
+    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
     return
   }
   if (!unrecognizedQuestions.value.length) {
@@ -962,6 +972,9 @@ onBeforeUnmount(() => {
 
           <div class="toolbar-spacer" />
 
+          <button v-if="batchLayout.running" class="btn btn-ghost btn-sm" @click="requestStopBatchRecognition">
+            <X :size="12" /> 停止
+          </button>
           <button
             class="btn btn-sm btn-ai"
             :disabled="batchLayout.running || !unrecognizedQuestions.length"
@@ -974,14 +987,6 @@ onBeforeUnmount(() => {
                 ? `识别中 ${batchLayout.done}/${batchLayout.total}`
                 : `一键识别 (${unrecognizedQuestions.length})`
             }}
-          </button>
-          <button v-if="batchLayout.running" class="btn btn-ghost btn-sm" @click="requestStopBatchRecognition">
-            <X :size="12" /> 停止
-          </button>
-          <button class="btn btn-sm" @click="selectAllVisible"><Check :size="13" /> 全选结果</button>
-          <button class="btn btn-primary btn-sm" :disabled="!ui.exportIds.length" @click="goExport">
-            导出所选 {{ ui.exportIds.length ? `(${ui.exportIds.length})` : '' }}
-            <ArrowRight :size="13" />
           </button>
         </div>
 
@@ -1333,50 +1338,6 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-}
-.search-box {
-  position: relative;
-  width: 236px;
-  flex-shrink: 0;
-}
-.search-icon {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-3);
-}
-.search-input {
-  width: 100%;
-  height: 32px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  padding: 0 26px 0 31px;
-  font-size: 13px;
-  outline: none;
-  transition:
-    border 0.15s,
-    box-shadow 0.15s;
-}
-.search-input:focus {
-  border-color: #a5a0f5;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
-}
-.clear-btn {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  display: grid;
-  place-items: center;
-  padding: 3px;
-  border-radius: 4px;
-}
-.clear-btn:hover {
-  background: #f0f2f8;
 }
 .filter-select {
   width: 96px;

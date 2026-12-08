@@ -24,6 +24,7 @@ import { blobToBase64 } from '../utils/base64'
 import { exportWriteFile } from '../utils/storage'
 import { save } from '@tauri-apps/plugin-dialog'
 import {
+  aiRoute,
   batchLayout,
   beginBatchLayout,
   ensureQuestion,
@@ -298,8 +299,9 @@ async function runExport(list: QuestionSummary[]) {
 }
 
 async function generateContent(question: QuestionSummary, fromBatch = false): Promise<void> {
-  if (!state.settings.ai.apiKey.trim()) {
-    toast('请先在「设置」中填写 AI 接口与密钥', 'warning')
+  const route = aiRoute()
+  if (!route) {
+    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
     return
   }
   // 与后台批量识别互斥，避免两条 AI 流水线同时处理同一题（重复扣费且互相覆盖）
@@ -313,7 +315,7 @@ async function generateContent(question: QuestionSummary, fromBatch = false): Pr
     const full = await ensureQuestion(question.id)
     if (!full) throw new Error('题目已不存在，请刷新题库')
     const image = await buildLayoutImage(full)
-    const result = await recognizeQuestionLayout(state.settings.ai, image)
+    const result = await recognizeQuestionLayout(route, image)
     await updateQuestion(question.id, { content: result.content, text: result.text })
     toast(`题目文档已生成：${result.mathCount} 个公式、${result.figureCount} 个图形`, 'success', 3800)
   } catch (error) {
@@ -325,8 +327,8 @@ async function generateContent(question: QuestionSummary, fromBatch = false): Pr
 }
 
 async function generateAllContent() {
-  if (!state.settings.ai.apiKey.trim()) {
-    toast('请先在「设置」中填写 AI 接口与密钥', 'warning')
+  if (!aiRoute()) {
+    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
     return
   }
   if (batchLayout.running) {
@@ -761,8 +763,8 @@ async function exportWithAvailableContent() {
 .library-item img {
   width: 40px;
   height: 44px;
-  object-fit: cover;
-  object-position: top;
+  object-fit: contain;
+  object-position: center;
   border-radius: 4px;
   border: 1px solid var(--border);
   flex-shrink: 0;
@@ -844,8 +846,8 @@ async function exportWithAvailableContent() {
 .thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top;
+  object-fit: contain;
+  object-position: center;
 }
 .row-text {
   font-size: 12.5px;
@@ -981,8 +983,8 @@ async function exportWithAvailableContent() {
 .missing-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top;
+  object-fit: contain;
+  object-position: center;
 }
 .missing-text {
   font-size: 12.5px;

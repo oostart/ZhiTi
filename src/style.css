@@ -431,6 +431,60 @@ a {
   padding-right: 28px;
 }
 
+/* 搜索框（试卷库/题库共用） */
+.search-box {
+  position: relative;
+}
+
+.search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+}
+
+.search-input {
+  width: 100%;
+  height: 32px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 0 26px 0 31px;
+  font-size: 13px;
+  background: #fff;
+  outline: none;
+  transition:
+    border 0.15s,
+    box-shadow 0.15s;
+}
+
+.search-input:focus {
+  border-color: #a5a0f5;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.search-input::placeholder {
+  color: #b2b9c7;
+}
+
+.clear-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border-radius: 4px;
+}
+
+.clear-btn:hover {
+  background: #f0f2f8;
+}
+
 .row-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -76,8 +76,8 @@ watch(
   width: 100%;
   height: 100%;
   display: block;
-  object-fit: cover;
-  object-position: top center;
+  object-fit: contain;
+  object-position: center;
   background: #f8fafc;
 }
 .question-thumb--empty {

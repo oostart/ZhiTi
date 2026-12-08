@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AiSettings, ContentDoc } from '../../src/types'
+import type { AiRoute, ContentDoc } from '../../src/types'
 
 const { chatMock } = vi.hoisted(() => ({ chatMock: vi.fn() }))
 
-vi.mock('../../src/utils/ai', () => ({ chat: chatMock }))
+vi.mock('../../src/ai/client', () => ({ chat: chatMock }))
 vi.mock('../../src/utils/image', () => ({
   loadImage: vi.fn(async () => ({ naturalWidth: 800, naturalHeight: 600 }) as HTMLImageElement)
 }))
@@ -16,11 +16,13 @@ import {
   summarizeContent
 } from '../../src/utils/layout'
 
-const ai: AiSettings = {
+const ai: AiRoute = {
   provider: 'deepseek',
-  baseUrl: 'https://api.deepseek.com/v1',
+  displayName: 'DeepSeek',
+  api: 'openai-completions',
+  baseURL: 'https://api.deepseek.com/v1',
   model: 'deepseek-chat',
-  visionModel: '',
+  input: ['text', 'image'],
   apiKey: 'sk-test',
   temperature: 0
 }
@@ -141,13 +143,13 @@ describe('recognizeQuestionLayout', () => {
     await expect(recognizeQuestionLayout(ai, IMAGE)).rejects.toThrow('识别结果不是有效 JSON')
   })
 
-  it('调用时优先使用配置的视觉模型', async () => {
+  it('调用时使用配置的单一模型（对话与识图共用）', async () => {
     reply({ blocks: [{ type: 'line', runs: [{ type: 'text', text: '题干' }] }] })
-    await recognizeQuestionLayout({ ...ai, visionModel: 'qwen-vl-max' }, IMAGE)
+    await recognizeQuestionLayout({ ...ai, model: 'qwen-vl-max' }, IMAGE)
     expect(chatMock).toHaveBeenCalledWith(
-      { ...ai, visionModel: 'qwen-vl-max' },
+      { ...ai, model: 'qwen-vl-max' },
       expect.any(Array),
-      expect.objectContaining({ model: 'qwen-vl-max', temperature: 0 })
+      expect.objectContaining({ temperature: 0 })
     )
   })
 })

@@ -1,6 +1,7 @@
 import type { Question, QuestionSummary } from '../types'
 import {
   addKnowledgePoint,
+  aiRoute,
   batchLayout,
   beginBatchLayout,
   paperOf,
@@ -9,7 +10,7 @@ import {
   state,
   updateQuestion
 } from '../store'
-import { analyzeQuestion, recommendKnowledge } from './ai'
+import { analyzeQuestion, recommendKnowledge } from '../ai/tasks'
 import { questionTag } from './label'
 import { toast } from '../composables/toast'
 
@@ -49,6 +50,12 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
       import('./layout'),
       import('./layoutImage')
     ])
+    // 任务开始时快照模型路由：中途改设置不影响本次批量（与 DSH 会话固定模型的语义一致）
+    const route = aiRoute()
+    if (!route) {
+      toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
+      return
+    }
     for (let i = 0; i < ids.length; i += 1) {
       if (!isActive(runId)) return
       if (batchLayout.stopping) break
@@ -66,7 +73,7 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
       batchLayout.current = label
       try {
         const image = await buildLayoutImage(question)
-        const result = await recognizeQuestionLayout(state.settings.ai, image)
+        const result = await recognizeQuestionLayout(route, image)
         if (!isActive(runId)) return
         if (!state.questions.some((q) => q.id === question.id)) {
           batchLayout.failed.push(`${label}（已删除）`)
@@ -85,7 +92,7 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
           batchLayout.current = `${label} · 生成知识点`
           try {
             const names = await recommendKnowledge(
-              state.settings.ai,
+              route,
               { text: result.text, subject, grade },
               state.knowledge.map((k) => k.name)
             )
@@ -102,7 +109,7 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
         if (options.withAnalysis) {
           batchLayout.current = `${label} · 生成题目理解`
           try {
-            patch.analysis = await analyzeQuestion(state.settings.ai, {
+            patch.analysis = await analyzeQuestion(route, {
               text: result.text,
               subject,
               grade,

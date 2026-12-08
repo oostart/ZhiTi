@@ -97,15 +97,21 @@ describe('repository 契约（内存实现）', () => {
     const repo = createFakeRepository()
     await repo.saveSettings({
       ai: {
-        provider: 'deepseek',
-        baseUrl: 'https://api.deepseek.com/v1',
-        model: 'deepseek-chat',
-        visionModel: '',
-        apiKey: 'sk-test',
+        providers: {
+          deepseek: {
+            id: 'deepseek',
+            displayName: 'DeepSeek',
+            api: 'openai-completions',
+            baseURL: 'https://api.deepseek.com/v1',
+            credentialRef: 'zhiti/ai/deepseek',
+            models: [{ id: 'deepseek-chat', name: 'deepseek-chat', input: ['text'] }]
+          }
+        },
+        defaultModel: { provider: 'deepseek', model: 'deepseek-chat' },
         temperature: 0.2
       }
     })
-    expect((await repo.settings())?.ai.model).toBe('deepseek-chat')
+    expect((await repo.settings())?.ai.defaultModel).toEqual({ provider: 'deepseek', model: 'deepseek-chat' })
     await repo.setSetting('export.prefs', { format: 'pdf' })
     expect(await repo.getSetting<{ format: string }>('export.prefs')).toEqual({ format: 'pdf' })
   })
