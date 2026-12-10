@@ -103,7 +103,6 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
         }
 
         const patch: Partial<Question> = { content: result.content, text: result.text }
-        if (result.questionType) patch.question_type = result.questionType
         const paper = paperOf(question)
         const subject = paper?.subject ?? ''
         const grade = paper?.grade ?? ''

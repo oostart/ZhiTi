@@ -605,11 +605,7 @@ async function runAnswerFill(target: QuestionSummary, pending: PendingAnswer) {
       const route = aiRoute()
       if (!route) throw new Error('请先在「设置」里添加服务商并填写密钥')
       const layout = await recognizeQuestionLayout(route, layoutImage)
-      await updateQuestion(question.id, {
-        content: layout.content,
-        text: layout.text,
-        ...(layout.questionType ? { question_type: layout.questionType } : {})
-      })
+      await updateQuestion(question.id, { content: layout.content, text: layout.text })
       question = (await ensureQuestion(target.id)) ?? question
     }
     step = '答案识别'
@@ -764,7 +760,6 @@ async function runLayout() {
     if (!draft.value || draft.value.id !== question.id) return
     draft.value.content = result.content
     draft.value.text = result.text
-    if (result.questionType) draft.value.question_type = result.questionType
     dirty.value = true
     const summary = `${result.mathCount} 个公式、${result.figureCount} 个图形`
     if (result.warnings.length) {
@@ -1222,6 +1217,7 @@ onBeforeUnmount(() => {
       :answer-recognizing="answerRecognizing"
       :recognizing="layoutBusy"
       :recognize-status="layoutStatus"
+      :background-recognizing="recognizingIds.has(draft.id)"
       @update:model-value="updateContent"
       @update:answer="updateAnswer"
       @update:answer-image="updateAnswerImage"

@@ -316,11 +316,7 @@ async function generateContent(question: QuestionSummary, fromBatch = false): Pr
     if (!full) throw new Error('题目已不存在，请刷新题库')
     const image = await buildLayoutImage(full)
     const result = await recognizeQuestionLayout(route, image)
-    await updateQuestion(question.id, {
-      content: result.content,
-      text: result.text,
-      ...(result.questionType ? { question_type: result.questionType } : {})
-    })
+    await updateQuestion(question.id, { content: result.content, text: result.text })
     toast(`题目文档已生成：${result.mathCount} 个公式、${result.figureCount} 个图形`, 'success', 3800)
   } catch (error) {
     contentErrors[question.id] = (error as Error).message || '生成失败'

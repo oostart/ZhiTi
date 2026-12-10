@@ -358,6 +358,7 @@ export function aiRoute(): AiRoute | null {
     baseURL: resolved.provider.baseURL,
     model: resolved.model.id,
     input: [...resolved.model.input],
+    ...(resolved.model.maxTokens === undefined ? {} : { maxTokens: resolved.model.maxTokens }),
     apiKey,
     temperature: state.settings.ai.temperature
   }

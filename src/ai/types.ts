@@ -74,6 +74,8 @@ export interface AiRoute {
   model: string
   /** 所选模型声明的输入模态，用于发请求前判断是否支持识图。 */
   input: AiModality[]
+  /** 模型单次最大输出（token）；探测不到时省略，调用方按自己的上限发请求。 */
+  maxTokens?: number
   apiKey: string
   temperature: number
 }

@@ -27,6 +27,8 @@ const props = defineProps<{
   answerRecognizing: boolean
   recognizing: boolean
   recognizeStatus: string
+  /** 后台识别任务正在处理这道题：题库卡片转圈时，文档里同步提示 */
+  backgroundRecognizing: boolean
 }>()
 
 const emit = defineEmits<{
@@ -66,6 +68,8 @@ const pendingImage = ref('')
 
 const answerHtml = computed(() => renderMathText(normalizeNumberedList(props.answer)))
 const analysisHtml = computed(() => renderMathText(normalizeNumberedList(props.analysis)))
+/** 文档内识别或后台识别进行中：空状态里的「AI识别」按钮直接转圈 */
+const recognizingBusy = computed(() => props.recognizing || props.backgroundRecognizing)
 const figurePreviewStyle = computed(() => (figurePreview.value ? figureStyle(figurePreview.value, true) : {}))
 const answerFigures = computed(() =>
   props.answerBlocks.filter((block): block is AnswerImageBlock => block.type === 'image')
@@ -314,10 +318,10 @@ onMounted(() =>
               <div v-if="!hasContent" class="paper-doc-empty">
                 <div class="paper-doc-empty-title">尚未生成题目文档</div>
                 <div class="paper-doc-empty-desc">点击「AI识别」把原图转成可编辑的排版，也可以直接在下方手动录入。</div>
-                <button type="button" class="paper-ai-btn" :disabled="props.recognizing" @click="emit('relayout')">
-                  <Loader2 v-if="props.recognizing" :size="12" class="spin" />
+                <button type="button" class="paper-ai-btn" :disabled="recognizingBusy" @click="emit('relayout')">
+                  <Loader2 v-if="recognizingBusy" :size="12" class="spin" />
                   <Sparkles v-else :size="12" />
-                  {{ props.recognizing ? '正在识别…' : 'AI识别' }}
+                  {{ recognizingBusy ? '正在识别…' : 'AI识别' }}
                 </button>
               </div>
               <div v-if="props.recognizing && props.recognizeStatus" class="paper-recognize-status">
