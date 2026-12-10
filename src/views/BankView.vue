@@ -3,15 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowRight,
-  Brain,
-  Check,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  FileText,
   Filter,
   Loader2,
-  Maximize2,
   RotateCcw,
-  Save,
   Search,
   Sparkles,
   Star,
@@ -20,9 +18,8 @@ import {
   X
 } from 'lucide-vue-next'
 import AppModal from '../components/AppModal.vue'
-import ContentEditor from '../components/ContentEditor.vue'
+import ExportDialog from '../components/ExportDialog.vue'
 import QuestionPaperView from '../components/QuestionPaperView.vue'
-import QuestionThumb from '../components/QuestionThumb.vue'
 import {
   addKnowledgePoint,
   aiRoute,
@@ -32,6 +29,7 @@ import {
   paperOf,
   questionById,
   questionIndexInPaper,
+  recognizingIds,
   removePendingAnswer,
   state,
   ui,
@@ -44,14 +42,13 @@ import {
   docToPlainText,
   hasContentDoc,
   recognizeAnswerLayout,
-  recognizeQuestionLayout,
-  summarizeContent
+  recognizeQuestionLayout
 } from '../utils/layout'
 import { buildLayoutImage, buildRegionsImage } from '../utils/layoutImage'
 import { requestStopBatchRecognition, startBatchRecognition } from '../utils/batchRecognition'
 import { mergeContinuationLines } from '../utils/reflow'
 import { isTypingTarget } from '../utils/dom'
-import { escapeHtml } from '../utils/mathText'
+import { renderMathText } from '../utils/mathText'
 import { answerTag, questionTag } from '../utils/label'
 import { compressImage } from '../utils/image'
 import {
@@ -59,6 +56,7 @@ import {
   QUESTION_TYPES,
   TYPE_BADGE_CLASS,
   GRADES,
+  difficultyLabel,
   type AnswerBlock,
   type ContentDoc,
   type Question,
@@ -102,7 +100,6 @@ const paperOpen = ref(false)
 let suppressDirty = false
 
 const activePaper = computed(() => (draft.value ? paperOf(draft.value) : undefined))
-const contentStats = computed(() => (draft.value?.content ? summarizeContent(draft.value.content) : null))
 const hasDraftContent = computed(() => hasContentDoc(draft.value?.content))
 const editorContent = computed<ContentDoc>(() => draft.value?.content ?? { type: 'doc', content: [] })
 const paperImage = computed(() => draft.value?.image ?? '')
@@ -262,7 +259,7 @@ const activeFilters = computed<{ label: string; clear: () => void }[]>(() => {
   if (filterDifficulty.value) {
     const level = Number(filterDifficulty.value)
     chips.push({
-      label: `难度：${level} · ${DIFFICULTY_LABELS[level] ?? ''}`,
+      label: `难度：${difficultyLabel(level)}`,
       clear: () => (filterDifficulty.value = '')
     })
   }
@@ -288,13 +285,6 @@ watch(subjectOptions, (options) => {
 watch(gradeOptions, (options) => {
   if (filterGrade.value && !options.includes(filterGrade.value)) filterGrade.value = ''
 })
-
-function highlight(text: string): string {
-  const kw = keyword.value.trim()
-  if (!kw) return escapeHtml(text)
-  const pattern = new RegExp(`(${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
-  return escapeHtml(text).replace(pattern, '<mark>$1</mark>')
-}
 
 function snippet(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim()
@@ -331,16 +321,28 @@ function selectAllVisible() {
   toast(`已选中 ${ui.exportIds.length} 道题`, 'success', 1800)
 }
 
-function clearSelection() {
-  ui.exportIds = []
-}
-
 function goExport() {
   if (!ui.exportIds.length) {
-    toast('请先勾选需要导出的题目', 'warning')
+    toast('请先选择需要导出的题目', 'warning')
     return
   }
-  void router.push('/export')
+  ui.exportOpen = true
+}
+
+function formatDate(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+/** 小眼睛：按需加载完整题目后预览原图 */
+async function previewImage(summary: QuestionSummary) {
+  const question = await ensureQuestion(summary.id)
+  if (!question?.image) {
+    toast('这道题没有可查看的原图', 'warning')
+    return
+  }
+  imagePreview.value = question.image
 }
 
 async function flushDraft(silent = true): Promise<void> {
@@ -538,13 +540,23 @@ function validatePendingAnswer() {
   }
 }
 
+/** 打开题目文档（卡片与按钮共用） */
+async function openQuestionPaper(question: QuestionSummary) {
+  await openQuestion(question)
+  if (draft.value?.id === question.id) openPaper()
+}
+
 function onQuestionCardClick(question: QuestionSummary) {
-  if (!activePending.value) {
-    void openQuestion(question)
+  if (activePending.value) {
+    answerPickTargetId.value = question.id
+    answerPickError.value = ''
     return
   }
-  answerPickTargetId.value = question.id
-  answerPickError.value = ''
+  if (ui.selectMode) {
+    toggleSelect(question.id)
+    return
+  }
+  void openQuestionPaper(question)
 }
 
 function startAnswerFill() {
@@ -593,7 +605,11 @@ async function runAnswerFill(target: QuestionSummary, pending: PendingAnswer) {
       const route = aiRoute()
       if (!route) throw new Error('请先在「设置」里添加服务商并填写密钥')
       const layout = await recognizeQuestionLayout(route, layoutImage)
-      await updateQuestion(question.id, { content: layout.content, text: layout.text })
+      await updateQuestion(question.id, {
+        content: layout.content,
+        text: layout.text,
+        ...(layout.questionType ? { question_type: layout.questionType } : {})
+      })
       question = (await ensureQuestion(target.id)) ?? question
     }
     step = '答案识别'
@@ -703,14 +719,6 @@ function updateDifficulty(value: number) {
   dirty.value = true
 }
 
-function onQuestionTypeChange(event: Event) {
-  updateQuestionType((event.target as HTMLSelectElement).value)
-}
-
-function onDifficultyChange(event: Event) {
-  updateDifficulty(Number((event.target as HTMLSelectElement).value))
-}
-
 function requestLayout() {
   if (!draft.value) return
   if (hasDraftContent.value) {
@@ -756,6 +764,7 @@ async function runLayout() {
     if (!draft.value || draft.value.id !== question.id) return
     draft.value.content = result.content
     draft.value.text = result.text
+    if (result.questionType) draft.value.question_type = result.questionType
     dirty.value = true
     const summary = `${result.mathCount} 个公式、${result.figureCount} 个图形`
     if (result.warnings.length) {
@@ -819,7 +828,7 @@ function moveActive(delta: number): void {
   if (!filtered.value.length) return
   const index = filtered.value.findIndex((question) => question.id === ui.activeQuestionId)
   const next = filtered.value[Math.min(filtered.value.length - 1, Math.max(0, index + delta))]
-  if (next) void openQuestion(next)
+  if (next) void openQuestionPaper(next)
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -841,7 +850,7 @@ function onKeydown(event: KeyboardEvent) {
     moveActive(-1)
     return
   }
-  if (event.key === 'x' && ui.activeQuestionId) {
+  if (event.key === 'x' && ui.selectMode && ui.activeQuestionId) {
     event.preventDefault()
     toggleSelect(ui.activeQuestionId)
     return
@@ -883,7 +892,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="view" :class="{ 'answer-picking': !!activePending, 'has-selection': !!ui.exportIds.length }">
+  <div class="view" :class="{ 'answer-picking': !!activePending, 'has-selection': !!ui.exportIds.length || ui.selectMode }">
     <div class="bank-main">
       <div class="filter-bar">
         <div class="filter-row">
@@ -939,7 +948,7 @@ onBeforeUnmount(() => {
                   <select v-model="filterDifficulty" class="select">
                     <option value="">全部难度</option>
                     <option v-for="(label, level) in DIFFICULTY_LABELS" :key="level" :value="String(level)">
-                      {{ level }} · {{ label }}
+                      {{ label }}
                     </option>
                   </select>
                 </label>
@@ -1005,6 +1014,7 @@ onBeforeUnmount(() => {
         <div class="hint">
           共 <strong style="color: var(--text)">{{ filtered.length }}</strong> 道题
           <span v-if="ui.exportIds.length"> · 已选 {{ ui.exportIds.length }} 道</span>
+          <span v-if="ui.selectMode && !activePending"> · 选择模式：点击题目加入或移出导出</span>
         </div>
         <div v-if="filtered.length" class="hint">
           第 {{ (pageIndex - 1) * pageSize + 1 }}–{{ Math.min(pageIndex * pageSize, filtered.length) }} 条
@@ -1028,61 +1038,60 @@ onBeforeUnmount(() => {
           <button class="btn" @click="resetFilters"><RotateCcw :size="14" /> 重置筛选</button>
         </div>
 
-        <div v-else class="q-grid">
-          <div
+        <div v-else class="q-list">
+          <article
             v-for="question in paged"
             :key="question.id"
-            class="q-card"
+            class="q-row"
             :class="{
               selected: ui.exportIds.includes(question.id),
-              editing: !activePending && ui.activeQuestionId === question.id,
               'answer-target': !!activePending && answerPickTargetId === question.id
             }"
             @click="onQuestionCardClick(question)"
           >
-            <div class="q-thumb">
-              <QuestionThumb :question="question" />
-              <div class="q-check" @click.stop="toggleSelect(question.id)">
-                <Check v-if="ui.exportIds.includes(question.id)" :size="13" />
-              </div>
-              <div class="q-thumb-index">{{ questionLabelOf(question) }}</div>
-            </div>
-            <div class="q-body">
-              <div
-                class="q-text"
-                v-html="
-                  question.text
-                    ? highlight(snippet(question.text))
-                    : '<span style=\'color:#a2a9b8\'>（暂无题干文字，可生成题目文档）</span>'
-                "
-              ></div>
-              <div class="q-meta">
-                <span class="badge" :class="TYPE_BADGE_CLASS[question.question_type] || 'badge-gray'">{{
-                  question.question_type
-                }}</span>
-                <span class="chip" style="height: 20px; font-size: 11px">
-                  <Star :size="10" /> 难度 {{ question.difficulty }}
+            <header class="q-row-head">
+              <span class="badge" :class="TYPE_BADGE_CLASS[question.question_type] || 'badge-gray'">{{
+                question.question_type
+              }}</span>
+              <div class="q-row-tags">
+                <span v-for="name in question.knowledge.slice(0, 3)" :key="name" class="chip q-chip">
+                  <Tag :size="10" /> {{ name }}
                 </span>
-                <span
-                  v-if="question.knowledge.length"
-                  class="chip"
-                  style="height: 20px; font-size: 11px; max-width: 116px; overflow: hidden; text-overflow: ellipsis"
-                >
-                  <Tag :size="10" /> {{ question.knowledge[0]
-                  }}{{ question.knowledge.length > 1 ? ` +${question.knowledge.length - 1}` : '' }}
-                </span>
+                <span v-if="question.knowledge.length > 3" class="chip q-chip">+{{ question.knowledge.length - 3 }}</span>
+                <span class="chip q-chip"><Star :size="10" /> {{ difficultyLabel(question.difficulty) }}</span>
                 <span v-if="question.answer.trim()" class="badge badge-amber">已有答案</span>
-                <span
-                  v-if="!(paperOf(question)?.subject ?? '').trim()"
-                  class="badge badge-gray"
-                  title="该题所属试卷未填写学科，可到「试卷导入」编辑试卷补填"
-                >
-                  未设学科
+                <span v-if="recognizingIds.has(question.id)" class="badge badge-indigo">
+                  <Loader2 :size="10" class="spin" /> 识别中
                 </span>
+                <span v-else-if="!question.has_content" class="badge badge-gray">未识别</span>
+                <span class="badge badge-indigo">{{ questionLabelOf(question) }}</span>
               </div>
-              <div class="q-source">{{ paperOf(question)?.title || '未关联试卷' }}</div>
-            </div>
-          </div>
+            </header>
+
+            <div
+              class="q-row-text"
+              v-html="
+                question.text
+                  ? renderMathText(question.text)
+                  : '<span style=\'color:#a2a9b8\'>（暂无题干文字，可打开题目文档生成）</span>'
+              "
+            ></div>
+
+            <footer class="q-row-foot">
+              <span class="q-foot-item">
+                <FileText :size="12" /> {{ paperOf(question)?.title || '未关联试卷' }}
+              </span>
+              <span class="q-foot-item">{{ formatDate(question.created_at) }}</span>
+              <div class="q-row-actions" @click.stop>
+                <button class="btn btn-ghost btn-icon" title="查看原图" @click="previewImage(question)">
+                  <Eye :size="15" />
+                </button>
+                <button class="btn btn-sm" @click="openQuestionPaper(question)">
+                  <FileText :size="12" /> 打开题目文档
+                </button>
+              </div>
+            </footer>
+          </article>
         </div>
 
         <div v-if="totalPages > 1" class="pager">
@@ -1100,101 +1109,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="ui.exportIds.length" class="selection-bar">
+      <div v-if="ui.selectMode || ui.exportIds.length" class="selection-bar">
         <span class="selection-count"
           >已选 <strong>{{ ui.exportIds.length }}</strong> 道题</span
         >
         <button class="btn btn-ghost btn-sm" @click="selectAllVisible">全选结果</button>
-        <button class="btn btn-ghost btn-sm" @click="clearSelection">清除</button>
         <button class="btn btn-primary btn-sm" @click="goExport">导出所选 <ArrowRight :size="13" /></button>
       </div>
     </div>
-
-    <aside class="inspector">
-      <div v-if="!draft" class="empty" style="padding: 60px 16px">
-        <div class="empty-icon"><Brain :size="22" /></div>
-        <div class="empty-title">题目编辑面板</div>
-        <div class="empty-desc">
-          从左侧选择一道题目，可将题目结构化为「文字 + 公式 + 图形」，校对后可在题目文档中完善答案、知识点与解析。
-        </div>
-      </div>
-
-      <template v-else>
-        <div class="editor-head">
-          <div style="min-width: 0">
-            <div style="font-size: 13px; font-weight: 650; display: flex; align-items: center; gap: 6px">
-              {{ draft ? questionLabelOf(draft) : '' }}
-              <span v-if="dirty" class="badge badge-amber">未保存</span>
-            </div>
-            <div class="hint" style="margin-top: 3px">{{ activePaper?.title || '未关联试卷' }}</div>
-          </div>
-          <button class="btn btn-primary btn-sm" :disabled="saving || !dirty" @click="saveDraft()">
-            <Loader2 v-if="saving" :size="12" class="spin" />
-            <Save v-else :size="12" /> 保存
-          </button>
-        </div>
-
-        <div class="inspector-status">
-          <span class="status-pill" :class="hasDraftContent ? 'ok' : 'warn'">题目文档</span>
-          <span class="status-pill" :class="draft.answer.trim() ? 'ok' : 'warn'">参考答案</span>
-          <span class="status-pill" :class="draft.analysis.trim() ? 'ok' : 'warn'">题目理解</span>
-          <span class="status-pill" :class="draft.knowledge.length ? 'ok' : 'warn'">知识点</span>
-        </div>
-
-        <div class="content-pane">
-          <div v-if="draft.image" class="editor-image" title="点击放大查看" @click="imagePreview = draft.image">
-            <img :src="draft.image" alt="题目原图" />
-          </div>
-          <div v-else class="editor-image-placeholder">暂无题目原图</div>
-
-          <div class="content-toolbar">
-            <div class="hint">
-              <template v-if="hasDraftContent">
-                {{ contentStats?.paragraphs }} 段 · {{ contentStats?.math }} 公式 · {{ contentStats?.figures }} 图形
-                <span v-if="contentStats?.unresolved"> · {{ contentStats?.unresolved }} 个待确认</span>
-              </template>
-              <template v-else>尚未识别题目文档</template>
-            </div>
-            <div class="content-toolbar-actions">
-              <button class="btn btn-primary btn-sm" @click="openPaper"><Maximize2 :size="12" /> 打开题目文档</button>
-            </div>
-          </div>
-
-          <div v-if="hasDraftContent" class="paper-mini" @click="openPaper">
-            <ContentEditor :model-value="editorContent" variant="paper" readonly />
-          </div>
-          <div v-else class="content-empty" @click="openPaper">
-            <div style="font-size: 13px; font-weight: 600">还没有题目文档内容</div>
-            <div class="hint">点「AI 识别」生成，也可直接编辑。</div>
-          </div>
-        </div>
-
-        <div class="inspector-attrs">
-          <div class="inspector-attrs-title">题目属性</div>
-          <label class="inspector-attr">
-            <span>题型</span>
-            <select class="select" :value="draft.question_type" @change="onQuestionTypeChange">
-              <option v-for="type in QUESTION_TYPES" :key="type" :value="type">{{ type }}</option>
-            </select>
-          </label>
-          <label class="inspector-attr">
-            <span>难度</span>
-            <select class="select" :value="draft.difficulty" @change="onDifficultyChange">
-              <option v-for="level in 5" :key="level" :value="level">
-                {{ level }} · {{ DIFFICULTY_LABELS[level] }}
-              </option>
-            </select>
-          </label>
-        </div>
-
-        <div class="editor-actions">
-          <button class="btn btn-danger btn-sm" @click="pendingDelete = draft"><Trash2 :size="13" /> 删除题目</button>
-          <span class="hint" style="margin-left: auto"
-            ><span class="kbd">Ctrl</span> + <span class="kbd">S</span> 保存</span
-          >
-        </div>
-      </template>
-    </aside>
 
     <AppModal v-if="pendingDelete" title="删除这道题目？" @close="pendingDelete = null">
       <template #description>题目图片与文字记录将被移除，无法恢复。</template>
@@ -1294,6 +1216,8 @@ onBeforeUnmount(() => {
       :answer-image="draft.answerImage || ''"
       :analysis="draft.analysis"
       :knowledge="draft.knowledge"
+      :question-type="draft.question_type"
+      :difficulty="draft.difficulty"
       :ai-busy="aiBusy"
       :answer-recognizing="answerRecognizing"
       :recognizing="layoutBusy"
@@ -1303,12 +1227,17 @@ onBeforeUnmount(() => {
       @update:answer-image="updateAnswerImage"
       @update:analysis="updateAnalysis"
       @update:knowledge="updateKnowledge"
+      @update:question-type="updateQuestionType"
+      @update:difficulty="updateDifficulty"
       @recognize-answer="recognizeAnswerFromImage"
       @ai="runAi"
       @save="saveDraft()"
       @relayout="relayoutFromPaper"
+      @delete="pendingDelete = draft"
       @close="paperOpen = false"
     />
+
+    <ExportDialog v-if="ui.exportOpen" @close="ui.exportOpen = false" />
 
     <AppModal v-if="imagePreview" title="题目图片预览" :width="720" @close="imagePreview = ''">
       <img :src="imagePreview" style="width: 100%; border-radius: 8px; border: 1px solid var(--border)" />
@@ -1344,24 +1273,6 @@ onBeforeUnmount(() => {
   padding-top: 0;
   padding-bottom: 0;
   font-size: 12.5px;
-}
-.btn-ai {
-  border-color: transparent;
-  background: linear-gradient(135deg, #8b5cf6, #4f46e5);
-  color: #fff;
-  font-weight: 600;
-  box-shadow: 0 3px 10px rgba(109, 40, 217, 0.32);
-}
-.btn-ai:hover:not(:disabled) {
-  background: linear-gradient(135deg, #7c3aed, #4338ca);
-  border-color: transparent;
-}
-.btn-ai:disabled {
-  background: #eef0f7;
-  color: var(--text-3);
-  border-color: var(--border);
-  box-shadow: none;
-  opacity: 1;
 }
 .batch-options {
   display: flex;
@@ -1412,14 +1323,98 @@ onBeforeUnmount(() => {
   overflow: auto;
   padding: 12px 18px 24px;
 }
-.q-card.editing {
-  border-color: #6366f1;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.18);
+.q-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
-.q-card.answer-target {
+.q-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background 0.15s;
+}
+.q-row:hover {
+  border-color: #c7cbf5;
+  box-shadow: var(--shadow);
+}
+.q-row.selected {
+  border-color: #6366f1;
+  background: #f6f6ff;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.16);
+}
+.q-row.answer-target {
   border-color: #6366f1;
   background: var(--accent-soft);
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22);
+}
+.q-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.q-row-tags {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.q-chip {
+  height: 20px;
+  font-size: 11px;
+}
+.q-row-text {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.7;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.q-row-text :deep(.katex) {
+  font-size: 1.02em;
+}
+.q-row-text :deep(.katex-display) {
+  margin: 0.25em 0;
+}
+.q-row-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 8px;
+  border-top: 1px dashed #eef0f5;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.q-foot-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.q-row-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .view.answer-picking .bank-content {
   padding-bottom: 118px;
@@ -1508,170 +1503,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
 }
-.q-thumb-index {
-  position: absolute;
-  left: 7px;
-  top: 7px;
-  max-width: calc(100% - 14px);
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--border);
-  color: var(--text-2);
-  font-size: 10.5px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.q-source {
-  font-size: 11px;
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-top: 1px dashed #eef0f5;
-  padding-top: 6px;
-  margin-top: 2px;
-}
 .pager {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12px;
   padding: 22px 0 8px;
-}
-.editor-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 12px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid var(--border);
-}
-.editor-image {
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: #fafbfe;
-  overflow: hidden;
-  margin-bottom: 14px;
-  cursor: zoom-in;
-  max-height: 220px;
-  display: flex;
-  justify-content: center;
-}
-.editor-image img {
-  max-width: 100%;
-  max-height: 220px;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  object-position: top;
-}
-.editor-image-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 40px;
-  margin-bottom: 14px;
-  border: 1px dashed var(--border);
-  border-radius: 9px;
-  background: #fafbfe;
-  color: var(--text-3);
-  font-size: 12px;
-}
-.content-pane {
-  margin-bottom: 14px;
-}
-.content-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 18px 14px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 9px;
-  background: #fafbfe;
-  cursor: pointer;
-}
-.content-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.content-toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.paper-mini {
-  position: relative;
-  max-height: 340px;
-  overflow: hidden;
-  padding: 12px 14px;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  cursor: zoom-in;
-  --paper-base-size: 12px;
-  --paper-line-height: 1.8;
-}
-.paper-mini :deep(.content-editor) {
-  pointer-events: none;
-}
-.paper-mini::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 44px;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff);
-  pointer-events: none;
-}
-.inspector-attrs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px dashed var(--border);
-}
-.inspector-attrs-title {
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 650;
-}
-.inspector-attr {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-2);
-  font-size: 12px;
-}
-.inspector-attr > span {
-  width: 30px;
-  flex-shrink: 0;
-}
-.inspector-attr .select {
-  flex: 1;
-  min-width: 0;
-  height: 30px;
-  padding-top: 0;
-  padding-bottom: 0;
-  font-size: 12.5px;
-}
-.editor-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
 }
 .spin {
   animation: spin 0.8s linear infinite;
@@ -1786,29 +1623,5 @@ onBeforeUnmount(() => {
 }
 .has-selection .bank-content {
   padding-bottom: 64px;
-}
-.inspector-status {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin: 8px 0 10px;
-}
-.status-pill {
-  padding: 3px 7px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-2);
-  color: var(--text-3);
-  font-size: 10.5px;
-}
-.status-pill.ok {
-  border-color: transparent;
-  background: var(--success-soft);
-  color: var(--success);
-}
-.status-pill.warn {
-  border-color: transparent;
-  background: var(--warning-soft);
-  color: var(--warning);
 }
 </style>

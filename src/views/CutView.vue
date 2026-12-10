@@ -2,10 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   HelpCircle,
-  Layers,
   Loader2,
   Plus,
   ScanSearch,
@@ -17,13 +18,20 @@ import {
 } from 'lucide-vue-next'
 import { canvasToDataUrl, composeDataUrls, cropCanvas } from '../utils/image'
 import { getPaperSource, type PaperSource } from '../utils/source'
-import { addPendingAnswer, createQuestion, deleteQuestion, removePendingAnswer, state, ui } from '../store'
+import {
+  addPendingAnswer,
+  aiRoute,
+  createQuestion,
+  removePendingAnswer,
+  state,
+  ui
+} from '../store'
 import { toast } from '../composables/toast'
 import { guessQuestionType } from '../utils/questionType'
 import { isTypingTarget } from '../utils/dom'
-import { answerTag, questionTag, subjectName } from '../utils/label'
+import { answerTag, questionTag } from '../utils/label'
+import { enqueueQuestionRecognition } from '../utils/batchRecognition'
 import type { Question, QuestionSummary, Region } from '../types'
-import QuestionThumb from '../components/QuestionThumb.vue'
 
 const doc = shallowRef<PaperSource | null>(null)
 const route = useRoute()
@@ -38,6 +46,8 @@ const zoom = ref(1)
 const draftBox = ref<Region | null>(null)
 const pendingBoxes = ref<Region[]>([])
 const generating = ref(false)
+const generatingLabel = ref('')
+const regionMenuOpen = ref(false)
 const baseWidth = ref(780)
 const stageRef = ref<HTMLElement>()
 const spaceHeld = ref(false)
@@ -239,7 +249,21 @@ function onWindowBlur() {
 function clearPending() {
   pendingBoxes.value = []
   draftBox.value = null
+  regionMenuOpen.value = false
 }
+
+/** 操作组件跟随最近一次框选：默认贴在框下方，靠近页面底部时改到框上方 */
+const actionBarStyle = computed<Record<string, string>>(() => {
+  const last = pendingBoxesOnPage.value[pendingBoxesOnPage.value.length - 1]
+  if (!last) return { left: '50%', bottom: '16px', transform: 'translateX(-50%)' }
+  const center = last.region.x + last.region.w / 2
+  const bottom = last.region.y + last.region.h
+  const translate = center > 0.75 ? '-100%' : center < 0.25 ? '0%' : '-50%'
+  const style: Record<string, string> = { left: `${center * 100}%`, transform: `translateX(${translate})` }
+  if (bottom > 0.88) style.bottom = `calc(${(1 - last.region.y) * 100}% + 10px)`
+  else style.top = `calc(${bottom * 100}% + 10px)`
+  return style
+})
 
 async function buildImage(regions: Region[]): Promise<string> {
   if (!doc.value) throw new Error('文档未就绪')
@@ -272,29 +296,38 @@ async function saveRegions(regions: Region[]): Promise<Question | null> {
     regions,
     text,
     question_type: guessQuestionType(text),
-    difficulty: 3
+    difficulty: 2
   })
 }
 
 async function createFromPending() {
-  if (!pendingBoxes.value.length) return
+  if (!pendingBoxes.value.length || generating.value) return
+  if (!aiRoute()) {
+    toast('请先在「设置」里添加服务商并填写密钥，再创建题目', 'warning', 5200)
+    return
+  }
   const subject = paper.value?.subject
   generating.value = true
+  generatingLabel.value = '正在生成题目原图…'
   try {
     const created = await saveRegions([...pendingBoxes.value])
     pendingBoxes.value = []
     draftBox.value = null
+    regionMenuOpen.value = false
     if (!created) return
     const count = state.questions.filter((q) => q.paper_id === created.paper_id).length
-    const regionCount = created.regions.length
     const label = questionTag(subject, count)
-    if (!created.text.trim()) toast('已生成题目，该页无文字层，可在题库中生成题目文档', 'warning', 4200)
-    else if (regionCount > 1) toast(`已生成「${label}」，含 ${regionCount} 个区域`, 'success')
-    else toast(`已生成「${label}」`, 'success')
+    // 识别走网络，耗时较长：交给后台任务，题库卡片显示「识别中」
+    if (enqueueQuestionRecognition(created.id)) {
+      toast(`已创建「${label}」，正在后台识别题目文档…`, 'info', 3600)
+    } else {
+      toast(`已创建「${label}」，但当前有识别任务正在停止，请稍后到题库重新识别`, 'warning', 5200)
+    }
   } catch (error) {
     toast('生成题目失败：' + ((error as Error).message || '未知错误'), 'error')
   } finally {
     generating.value = false
+    generatingLabel.value = ''
   }
 }
 
@@ -359,18 +392,6 @@ function pickAnswerTarget() {
   ui.activePendingAnswerId = target.id
   void router.push('/library')
   toast('请选择要填入答案的题目', 'info', 2600)
-}
-
-async function removeQuestion(question: QuestionSummary) {
-  await deleteQuestion(question.id)
-  toast('已删除该题目', 'success')
-}
-
-/** 点击题目列表：定位到该题第一个区域所在页，并在画布上高亮 */
-function focusQuestion(question: QuestionSummary) {
-  ui.activeQuestionId = question.id
-  const first = [...question.regions].sort((a, b) => a.page - b.page || a.y - b.y)[0]
-  if (first && first.page !== page.value) page.value = first.page
 }
 
 watch(
@@ -571,11 +592,31 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="pendingBoxes.length" class="cut-action-bar">
-            <span class="cut-action-count">{{ pendingBoxes.length }} 个区域</span>
+          <div v-if="pendingBoxes.length" class="cut-action-bar" :style="actionBarStyle">
+            <div class="cut-region-menu">
+              <button
+                type="button"
+                class="cut-region-toggle"
+                :class="{ open: regionMenuOpen }"
+                @click="regionMenuOpen = !regionMenuOpen"
+              >
+                {{ pendingBoxes.length }} 个区域
+                <ChevronUp v-if="regionMenuOpen" :size="13" />
+                <ChevronDown v-else :size="13" />
+              </button>
+              <div v-if="regionMenuOpen" class="cut-region-list">
+                <div v-for="(box, i) in pendingBoxes" :key="i" class="cut-region-row">
+                  <span>区域 {{ i + 1 }} · 第 {{ box.page }} 页</span>
+                  <button type="button" class="cut-region-remove" title="删除该区域" @click="removePending(i)">
+                    <Trash2 :size="13" />
+                  </button>
+                </div>
+              </div>
+            </div>
             <button class="btn btn-primary btn-sm" :disabled="generating" @click="createFromPending">
-              <Plus :size="13" />
-              {{ pendingBoxes.length > 1 ? `创建题目（${pendingBoxes.length} 区域）` : '创建题目' }}
+              <Loader2 v-if="generating" :size="13" class="spin" />
+              <Plus v-else :size="13" />
+              {{ generating ? '创建中…' : pendingBoxes.length > 1 ? `创建题目（${pendingBoxes.length} 区域）` : '创建题目' }}
             </button>
             <button
               class="btn btn-sm"
@@ -585,7 +626,8 @@ onBeforeUnmount(() => {
             >
               <Sparkles :size="13" /> 作为答案
             </button>
-            <button class="btn btn-ghost btn-sm" @click="clearPending">清空</button>
+            <button class="btn btn-ghost btn-sm" :disabled="generating" @click="clearPending">清空</button>
+            <span v-if="generating && generatingLabel" class="cut-action-status">{{ generatingLabel }}</span>
           </div>
 
           <div v-if="rendering" class="render-mask"><Loader2 :size="18" class="spin" /></div>
@@ -593,138 +635,10 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="cut-statusbar">
-        拖拽框选题目区域（可连续多次、可跨页），点「创建题目」合并；只框一个区域时可「作为答案」填入已有题目。空格 +
+        拖拽框选题目区域（可连续多次、可跨页），点「创建题目」后会在后台 AI 识别题目文档，题库卡片会显示「识别中」；只框一个区域时可「作为答案」填入已有题目。空格 +
         拖动平移，Ctrl + 滚轮缩放，按 <span class="kbd">?</span> 查看全部快捷键。
       </div>
     </div>
-
-    <aside class="inspector">
-      <div class="inspector-head">
-        <div>
-          <div style="font-size: 13px; font-weight: 650">切割面板</div>
-          <div class="hint">
-            {{ paper ? `${subjectName(paper.subject)} · ${paper.grade} · ${paper.year} 年` : '未选择试卷' }}
-          </div>
-        </div>
-        <span class="badge badge-indigo">{{ paperQuestions.length }} 题</span>
-      </div>
-
-      <div class="card pending-card">
-        <div style="font-size: 13px; font-weight: 600; margin-bottom: 4px">
-          {{ pendingBoxes.length ? `已框选 ${pendingBoxes.length} 个区域（可跨页合并）` : '尚未框选区域' }}
-        </div>
-        <div v-if="pendingBoxes.length" class="pending-region-list">
-          <div v-for="(box, i) in pendingBoxes" :key="i" class="pending-region-row">
-            <span>
-              区域 {{ i + 1 }} · 第 {{ box.page }} 页 · 宽 {{ Math.round(box.w * 100) }}% · 高
-              {{ Math.round(box.h * 100) }}%
-            </span>
-            <button class="btn btn-ghost btn-icon" title="移除该区域" @click="removePending(i)">
-              <Trash2 :size="13" />
-            </button>
-          </div>
-        </div>
-        <div style="display: flex; gap: 7px; flex-wrap: wrap">
-          <button
-            class="btn btn-primary btn-sm"
-            :disabled="generating || !pendingBoxes.length"
-            @click="createFromPending"
-          >
-            <Plus :size="13" />
-            {{ pendingBoxes.length > 1 ? `创建题目（${pendingBoxes.length} 个区域）` : '创建题目' }}
-          </button>
-          <button class="btn btn-sm" :disabled="generating || !answerPickReady" @click="pickAnswerTarget">
-            <Sparkles :size="13" />
-            添加答案
-          </button>
-          <button class="btn btn-ghost btn-sm" :disabled="!pendingBoxes.length" @click="clearPending">清空</button>
-        </div>
-        <div class="hint" style="margin-top: 8px">
-          <template v-if="pendingBoxes.length > 1">「添加答案」只支持一框一题。</template>
-          <template v-else-if="pendingBoxes.length === 1">「添加答案」会暂存该区域并跳转题库。</template>
-          <template v-else-if="paperPendingAnswers.length">已暂存的答案框保留在画布上。</template>
-          <template v-else>框选区域后创建题目或添加答案。</template>
-        </div>
-      </div>
-
-      <div v-if="paperPendingAnswers.length" class="card answer-card">
-        <div class="panel-section-title" style="margin-bottom: 6px">
-          <span>待处理答案（{{ paperPendingAnswers.length }}）</span>
-          <span class="hint">点选设为当前答案框</span>
-        </div>
-        <div class="pending-region-list">
-          <div
-            v-for="entry in paperPendingAnswers"
-            :key="entry.item.id"
-            class="answer-region-row"
-            :class="{ active: entry.item.id === ui.activePendingAnswerId }"
-            @click="selectPendingAnswer(entry.item.id)"
-          >
-            <span class="answer-index">{{ answerTag(paper?.subject, entry.index + 1) }}</span>
-            <span class="answer-meta"
-              >第 {{ entry.item.region.page }} 页 · 宽 {{ Math.round(entry.item.region.w * 100) }}%</span
-            >
-            <button class="btn btn-ghost btn-icon" title="移除该答案框" @click.stop="dropPendingAnswer(entry.item.id)">
-              <Trash2 :size="13" />
-            </button>
-          </div>
-        </div>
-        <div class="hint" style="margin-top: 6px">识别写入或取消后移除，编号自动重排。</div>
-      </div>
-
-      <div class="panel-section" style="flex: 1">
-        <div class="panel-section-title">
-          <span>已切割题目</span>
-          <span class="hint">点击定位到该题区域</span>
-        </div>
-
-        <div v-if="!paperQuestions.length" class="hint" style="padding: 18px 0; text-align: center">
-          还没有题目，用框选开始切割。
-        </div>
-
-        <div v-else class="question-list">
-          <div
-            v-for="(question, index) in paperQuestions"
-            :key="question.id"
-            class="question-row"
-            :class="{ active: question.id === ui.activeQuestionId }"
-            @click="focusQuestion(question)"
-          >
-            <div class="q-thumb-mini">
-              <QuestionThumb :question="question" />
-            </div>
-            <div style="flex: 1; min-width: 0">
-              <div class="question-row-title">
-                <span>{{ questionTag(paper?.subject, index + 1) }}</span>
-                <span class="badge badge-gray" style="margin-left: 4px">{{ question.question_type }}</span>
-              </div>
-              <div class="question-row-meta">
-                第 {{ question.regions.map((r) => r.page).join('、') }} 页 · {{ question.regions.length }} 个区域 ·
-                {{ question.text ? question.text.slice(0, 24) : '无文本' }}
-              </div>
-            </div>
-            <div class="question-row-actions" @click.stop>
-              <button class="btn btn-ghost btn-icon" title="删除题目" @click="removeQuestion(question)">
-                <Trash2 :size="14" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="tip-card">
-        <div
-          style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12px; margin-bottom: 6px"
-        >
-          <Layers :size="13" /> 跨页 / 多图题目
-        </div>
-        <div class="hint">
-          1. 可连续框选，跨页时翻页继续。<br />
-          2. 点「创建题目」，区域按页码拼接成一题。<br />
-          3. 只框选答案时点「添加答案」，到题库选择目标题目。
-        </div>
-      </div>
-    </aside>
   </div>
 </template>
 
@@ -922,174 +836,6 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--border);
   line-height: 1.6;
 }
-.inspector-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 14px;
-}
-.pending-card {
-  padding: 12px;
-  border-color: #bfe6f8;
-  background: #f6fcff;
-  margin-bottom: 14px;
-}
-.panel-section {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-.panel-section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12.5px;
-  font-weight: 650;
-  margin-bottom: 8px;
-}
-.question-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-}
-.question-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 7px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.question-row:hover {
-  border-color: #c7cbf5;
-  background: #fafbff;
-}
-.question-row.active {
-  border-color: #8b84f2;
-  background: #f5f5ff;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1);
-}
-.q-thumb-mini {
-  width: 44px;
-  height: 52px;
-  border-radius: 5px;
-  overflow: hidden;
-  background: #f4f6fb;
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-}
-.q-thumb-mini img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center;
-}
-.question-row-title {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.question-row-meta {
-  font-size: 11px;
-  color: var(--text-3);
-  margin-top: 3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.question-row-actions {
-  display: flex;
-  gap: 1px;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.question-row:hover .question-row-actions {
-  opacity: 1;
-}
-.tip-card {
-  margin-top: 14px;
-  padding: 12px;
-  background: #f7f8fd;
-  border: 1px solid #e6e8f4;
-  border-radius: 10px;
-}
-.spin {
-  animation: spin 0.8s linear infinite;
-}
-.pending-region-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
-}
-.pending-region-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--text-2);
-  background: #fff;
-  border: 1px solid #e3ecf6;
-  border-radius: 7px;
-  padding: 4px 7px;
-}
-.pending-region-row span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.answer-card {
-  padding: 12px;
-  border-color: #f3e0b8;
-  background: #fffbf2;
-  margin-bottom: 14px;
-}
-.answer-region-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 7px;
-  font-size: 11.5px;
-  color: var(--text-2);
-  background: #fff;
-  border: 1px solid #f0e3cc;
-  border-radius: 7px;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-.answer-region-row:hover {
-  border-color: #e9c98d;
-}
-.answer-region-row.active {
-  border-color: #f59e0b;
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.16);
-}
-.answer-index {
-  font-weight: 650;
-  color: #b45309;
-  white-space: nowrap;
-}
-.answer-meta {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-3);
-}
 .soon-badge {
   margin-left: 4px;
   padding: 1px 5px;
@@ -1101,9 +847,6 @@ onBeforeUnmount(() => {
 }
 .cut-action-bar {
   position: absolute;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
   z-index: 6;
   display: flex;
   align-items: center;
@@ -1111,14 +854,77 @@ onBeforeUnmount(() => {
   padding: 7px 9px;
   border-radius: 12px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.98);
   box-shadow: var(--shadow-lg);
-  backdrop-filter: blur(4px);
   white-space: nowrap;
 }
-.cut-action-count {
+.cut-action-status {
   padding: 0 4px;
   font-size: 11.5px;
+  color: var(--accent);
+}
+.cut-region-menu {
+  position: relative;
+}
+.cut-region-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.cut-region-toggle.open {
+  border-color: #a5a0f5;
+  color: var(--accent);
+}
+.cut-region-list {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  min-width: 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  z-index: 7;
+}
+.cut-region-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.cut-region-row:hover {
+  background: #f5f6fb;
+}
+.cut-region-remove {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--text-3);
+  cursor: pointer;
+}
+.cut-region-remove:hover {
+  background: #fee2e2;
+  color: #dc2626;
 }
 </style>

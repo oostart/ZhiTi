@@ -1,6 +1,6 @@
 import katex from 'katex'
 import 'katex/contrib/mhchem'
-import type { AiRoute, AnswerBlock, ContentDoc, ContentNode } from '../types'
+import { QUESTION_TYPES, type AiRoute, type AnswerBlock, type ContentDoc, type ContentNode } from '../types'
 import { chat, type ChatMessage } from '../ai'
 import { docToPlainText } from './contentDoc'
 import { loadImage } from './image'
@@ -29,6 +29,8 @@ export interface LayoutResult {
   mathCount: number
   figureCount: number
   unresolved: number
+  /** 模型判断的题型；未返回或不在候选范围内时为 null，调用方保留原题型 */
+  questionType: string | null
 }
 
 const SYSTEM_PROMPT = [
@@ -39,7 +41,7 @@ const SYSTEM_PROMPT = [
 
 const USER_PROMPT = [
   '这是一道从试卷中裁剪出的题目。请严格按视觉行转录，输出：',
-  '{"blocks":[',
+  '{"questionType":"单选题","blocks":[',
   '  {"type":"line","runs":[{"type":"text","text":"10. 已知 "},{"type":"math","latex":"f(x)=x^2"}],"align":"left","indent":0,"size":"normal","gapBefore":0},',
   '  {"type":"line","runs":[{"type":"text","text":"（A）1    （B）2"}],"align":"left","indent":0,"size":"normal","gapBefore":0},',
   '  {"type":"math","latex":"d=\\sqrt{1-S}","align":"center","gapBefore":1},',
@@ -51,8 +53,25 @@ const USER_PROMPT = [
   '3. align 用 left/center/right；indent 用 0/1/2/3，表示行首缩进几个汉字宽；size 用 large/normal/small；gapBefore 用 0/1/2/3，表示本行前空几行。',
   '4. 图形、坐标图、表格一律用 type=image：bbox 是相对整张裁剪图的归一化坐标 [x,y,w,h]，width 是图形相对裁剪图宽度（0~1），不要用文字描述图形。',
   '5. LaTeX 不要带 $、\\( \\)、\\[ \\] 定界符；化学方程式用 \\ce{}。',
-  '6. 保留原文标点、空格、题号和选项顺序；看不清的字符写成 □，不要猜测。'
+  '6. 保留原文标点、空格、题号和选项顺序；看不清的字符写成 □，不要猜测。',
+  `7. questionType 是这道题的题型，只能取以下之一：${QUESTION_TYPES.join('、')}；无法判断时填「其他」。`
 ].join('\n')
+
+/** 解析模型顺带返回的题型；不在候选范围内时返回 null，由调用方保留原题型 */
+function parseQuestionType(raw: string): string | null {
+  try {
+    const payload = extractJson(raw)
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null
+    const obj = payload as Record<string, unknown>
+    const value = obj.questionType ?? obj.question_type ?? obj.type
+    if (typeof value !== 'string') return null
+    const trimmed = value.trim()
+    return QUESTION_TYPES.includes(trimmed) ? trimmed : null
+  } catch {
+    /* 解析失败由主流程统一报错 */
+    return null
+  }
+}
 
 /** 调用视觉模型识别一道题，并转换成带版式信息的结构化内容 */
 export async function recognizeQuestionLayout(route: AiRoute, imageDataUrl: string): Promise<LayoutResult> {
@@ -80,7 +99,8 @@ export async function recognizeQuestionLayout(route: AiRoute, imageDataUrl: stri
     warnings: built.warnings,
     mathCount: built.mathCount,
     figureCount: built.figureCount,
-    unresolved: built.unresolved
+    unresolved: built.unresolved,
+    questionType: parseQuestionType(raw)
   }
 }
 

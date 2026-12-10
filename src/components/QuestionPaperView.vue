@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Brain, Image as ImageIcon, ImagePlus, Loader2, Save, Sparkles, Tag, X } from 'lucide-vue-next'
+import { Brain, Image as ImageIcon, ImagePlus, Loader2, Save, Sparkles, Tag, Trash2, X } from 'lucide-vue-next'
 import ContentEditor from './ContentEditor.vue'
 import AppModal from './AppModal.vue'
 import PaperSourceViewer from './PaperSourceViewer.vue'
@@ -9,7 +9,7 @@ import { hasContentDoc } from '../utils/layout'
 import { renderMathText } from '../utils/mathText'
 import { normalizeNumberedList } from '../utils/text'
 import { toast } from '../composables/toast'
-import type { AnswerBlock, AnswerImageBlock, ContentDoc } from '../types'
+import { DIFFICULTY_LABELS, QUESTION_TYPES, type AnswerBlock, type AnswerImageBlock, type ContentDoc } from '../types'
 
 const props = defineProps<{
   modelValue: ContentDoc
@@ -21,6 +21,8 @@ const props = defineProps<{
   answerImage: string
   analysis: string
   knowledge: string[]
+  questionType: string
+  difficulty: number
   aiBusy: '' | 'knowledge' | 'analysis'
   answerRecognizing: boolean
   recognizing: boolean
@@ -32,13 +34,24 @@ const emit = defineEmits<{
   (event: 'save'): void
   (event: 'relayout'): void
   (event: 'close'): void
+  (event: 'delete'): void
   (event: 'update:answer', value: string): void
   (event: 'update:answer-image', value: string): void
   (event: 'update:analysis', value: string): void
   (event: 'update:knowledge', value: string[]): void
+  (event: 'update:question-type', value: string): void
+  (event: 'update:difficulty', value: number): void
   (event: 'recognize-answer', imageDataUrl: string): void
   (event: 'ai', kind: 'knowledge' | 'analysis'): void
 }>()
+
+function onQuestionTypeChange(event: Event) {
+  emit('update:question-type', (event.target as HTMLSelectElement).value)
+}
+
+function onDifficultyChange(event: Event) {
+  emit('update:difficulty', Number((event.target as HTMLSelectElement).value))
+}
 
 const sourceOpen = ref(false)
 const knowledgeInput = ref('')
@@ -276,6 +289,24 @@ onMounted(() =>
             </button>
           </div>
         </header>
+
+        <div class="paper-attrs">
+          <label class="paper-attr">
+            <span>题型</span>
+            <select class="select" :value="props.questionType" @change="onQuestionTypeChange">
+              <option v-for="type in QUESTION_TYPES" :key="type" :value="type">{{ type }}</option>
+            </select>
+          </label>
+          <label class="paper-attr">
+            <span>难度</span>
+            <select class="select" :value="props.difficulty" @change="onDifficultyChange">
+              <option v-for="(label, level) in DIFFICULTY_LABELS" :key="level" :value="level">{{ label }}</option>
+            </select>
+          </label>
+          <button class="btn btn-danger btn-sm" style="margin-left: auto" @click="emit('delete')">
+            <Trash2 :size="13" /> 删除题目
+          </button>
+        </div>
 
         <div class="paper-body">
           <div class="paper-stage">
@@ -560,6 +591,28 @@ onMounted(() =>
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.paper-attrs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: #fbfcfe;
+}
+.paper-attr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.paper-attr .select {
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 12.5px;
 }
 .paper-body {
   flex: 1;

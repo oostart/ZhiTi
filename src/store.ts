@@ -39,6 +39,10 @@ export interface UiState {
   /** 从其他视图跳入题库后，需要自动打开的题目文档 id */
   pendingPaperId: number | null
   exportIds: number[]
+  /** 题库「选择题目」模式：开启后点击卡片即加入/移出导出选择 */
+  selectMode: boolean
+  /** 导出设置弹窗开关（导出不再是独立路由页面） */
+  exportOpen: boolean
   bankKeyword: string
   /** 每份试卷最后浏览的页码，切换视图/试卷后恢复 */
   cutPageByPaper: Record<number, number>
@@ -83,6 +87,8 @@ export const ui = reactive<UiState>({
   activeQuestionId: null,
   pendingPaperId: null,
   exportIds: [],
+  selectMode: false,
+  exportOpen: false,
   bankKeyword: '',
   cutPageByPaper: {},
   pendingAnswers: [],
@@ -167,6 +173,9 @@ export const batchLayout = reactive<BatchLayoutState>({
   failed: [],
   runId: 0
 })
+
+/** 正在 AI 识别题目文档的题目 id：题库卡片据此显示「识别中」转圈 */
+export const recognizingIds = reactive(new Set<number>())
 
 /** 启动一次批量任务并返回本次运行令牌 */
 export function beginBatchLayout(total: number): number {
@@ -609,7 +618,7 @@ export async function createQuestion(input: Partial<Question>): Promise<Question
     answer: input.answer ?? '',
     answerImage: input.answerImage,
     answerBlocks: toPlainAnswerBlocks(input.answerBlocks),
-    difficulty: input.difficulty ?? 3,
+    difficulty: input.difficulty ?? 2,
     question_type: input.question_type ?? '其他',
     created_at: input.created_at ?? new Date().toISOString(),
     order: input.order && input.order > 0 ? input.order : nextOrder(),

@@ -1,5 +1,6 @@
 #agent产物
 /.trae
+/.qoder-input-images
 
 # 依赖
 /node_modules

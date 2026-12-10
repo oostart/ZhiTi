@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { Download, FilePlus2, Library, Search, Settings } from 'lucide-vue-next'
+import { FilePlus2, Library, ListChecks, Search, Settings } from 'lucide-vue-next'
 import ToastHost from './components/ToastHost.vue'
 import CommandPalette from './components/CommandPalette.vue'
-import JobCenter from './components/JobCenter.vue'
 import ShortcutsDialog from './components/ShortcutsDialog.vue'
 import AutoSegmentDialog from './components/AutoSegmentDialog.vue'
 import AiModelPicker from './components/AiModelPicker.vue'
@@ -23,8 +22,7 @@ const bootStatus = ref('正在加载本地题库…')
 
 const navItems: { path: string; label: string; icon: typeof FilePlus2 }[] = [
   { path: '/papers', label: '试卷库', icon: FilePlus2 },
-  { path: '/library', label: '题库', icon: Library },
-  { path: '/export', label: '导出', icon: Download }
+  { path: '/library', label: '题库', icon: Library }
 ]
 
 const activePaper = computed(() => state.papers.find((paper) => paper.id === ui.activePaperId))
@@ -45,12 +43,6 @@ const topbar = computed<{ title: string; subtitle: string }>(() => {
       subtitle: `共 ${state.questions.length} 道题 · 来自 ${state.papers.length} 份试卷 · 覆盖 ${new Set(state.questions.flatMap((q) => q.knowledge)).size} 个知识点`
     }
   }
-  if (path === '/export') {
-    return {
-      title: '导出',
-      subtitle: ui.exportIds.length ? `已选择 ${ui.exportIds.length} 道题` : '勾选需要导出的题目，选择排版格式'
-    }
-  }
   return { title: '试卷库', subtitle: `共 ${state.papers.length} 份试卷 · 导入试卷后即可开始切割` }
 })
 
@@ -63,10 +55,19 @@ function go(path: string): void {
   void router.push(path)
 }
 
+/** 取消选择：退出选择模式并清空已选题目，选择块随之关闭 */
+function toggleSelectMode(): void {
+  if (ui.selectMode) {
+    ui.selectMode = false
+    ui.exportIds = []
+  } else {
+    ui.selectMode = true
+  }
+}
+
 function badgeFor(path: string): number | string | null {
   if (path === '/library') return state.questions.length || null
   if (path === '/papers') return state.papers.length || null
-  if (path === '/export') return ui.exportIds.length || null
   return null
 }
 
@@ -197,14 +198,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span>搜索</span>
             <span class="kbd">Ctrl K</span>
           </button>
-          <JobCenter />
           <button
-            v-if="route.path !== '/papers'"
-            class="btn btn-ghost btn-sm"
-            title="导入一份新的 PDF 或 Word 试卷"
-            @click="go('/papers?import=1')"
+            v-if="route.path === '/library'"
+            class="btn btn-sm"
+            :class="ui.selectMode ? 'btn-select-cancel' : 'btn-select'"
+            :title="ui.selectMode ? '退出选择模式' : '选择要导出的题目'"
+            @click="toggleSelectMode"
           >
-            <FilePlus2 :size="14" /> 导入新试卷
+            <ListChecks :size="14" /> {{ ui.selectMode ? '取消选择' : '选择题目' }}
           </button>
         </div>
       </header>
@@ -248,5 +249,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 .topbar-main {
   min-width: 0;
+}
+/* 选择题目：黑底白字；取消选择：白底描边 */
+.btn-select {
+  background: #111827;
+  box-shadow: none;
+  color: #fff;
+}
+.btn-select:hover:not(:disabled) {
+  background: #000;
+}
+.btn-select-cancel {
+  background: #fff;
+  color: var(--zt-label-primary);
+}
+.btn-select-cancel:hover:not(:disabled) {
+  background: #fff;
 }
 </style>

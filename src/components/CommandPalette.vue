@@ -30,7 +30,17 @@ function go(path: string): void {
 const actions: PaletteItem[] = [
   { id: 'nav-papers', label: '试卷库', hint: '导入与管理', group: '导航', run: () => go('/papers') },
   { id: 'nav-library', label: '题库', hint: '搜索与校对', group: '导航', run: () => go('/library') },
-  { id: 'nav-export', label: '题目导出', hint: 'PDF / Word / PPT / ZIP', group: '导航', run: () => go('/export') },
+  {
+    id: 'nav-export',
+    label: '题目导出',
+    hint: 'PDF / Word / PPT / ZIP',
+    group: '导航',
+    run: () => {
+      close()
+      ui.exportOpen = true
+      void router.push('/library')
+    }
+  },
   {
     id: 'nav-settings',
     label: '设置',

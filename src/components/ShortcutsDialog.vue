@@ -7,7 +7,7 @@ const shortcuts: { keys: string[]; label: string }[] = [
   { keys: ['?'], label: '打开快捷键说明' },
   { keys: ['J', 'K'], label: '上下移动题目' },
   { keys: ['Enter'], label: '打开题目文档' },
-  { keys: ['X'], label: '勾选/取消题目' },
+  { keys: ['X'], label: '选择模式下加入/移出导出题目' },
   { keys: ['Ctrl', 'S'], label: '保存当前题目修改' },
   { keys: ['Esc'], label: '关闭弹窗 / 取消当前框选' },
   { keys: ['空格', '拖动'], label: '平移画布' },

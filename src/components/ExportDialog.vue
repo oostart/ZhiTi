@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowRight,
   Check,
   ChevronDown,
@@ -43,9 +41,9 @@ import { toast } from '../composables/toast'
 import AppModal from '../components/AppModal.vue'
 import QuestionThumb from '../components/QuestionThumb.vue'
 import { useExportPreferences } from '../stores/preferences'
-import type { ExportOptions, Question, QuestionSummary } from '../types'
+import { difficultyLabel, type ExportOptions, type Question, type QuestionSummary } from '../types'
 
-const router = useRouter()
+const emit = defineEmits<{ close: [] }>()
 const preferences = useExportPreferences()
 const format = computed({
   get: () => preferences.format,
@@ -187,7 +185,7 @@ function goToQuestion(question: QuestionSummary) {
   preflightOpen.value = false
   ui.pendingPaperId = question.id
   ui.activeQuestionId = question.id
-  void router.push('/library')
+  emit('close')
 }
 
 function addQuestion(id: number) {
@@ -318,7 +316,11 @@ async function generateContent(question: QuestionSummary, fromBatch = false): Pr
     if (!full) throw new Error('题目已不存在，请刷新题库')
     const image = await buildLayoutImage(full)
     const result = await recognizeQuestionLayout(route, image)
-    await updateQuestion(question.id, { content: result.content, text: result.text })
+    await updateQuestion(question.id, {
+      content: result.content,
+      text: result.text,
+      ...(result.questionType ? { question_type: result.questionType } : {})
+    })
     toast(`题目文档已生成：${result.mathCount} 个公式、${result.figureCount} 个图形`, 'success', 3800)
   } catch (error) {
     contentErrors[question.id] = (error as Error).message || '生成失败'
@@ -339,7 +341,7 @@ async function generateAllContent() {
   }
   const targets = [...missingContentQuestions.value]
   if (!targets.length) return
-  // 注册为批量任务：任务中心可见进度、可停止，且与「一键识别」互斥
+  // 注册为批量任务：题库工具栏可见进度、可停止，且与「一键识别」互斥
   const runId = beginBatchLayout(targets.length)
   contentGeneratingAll.value = true
   try {
@@ -374,13 +376,13 @@ async function exportWithAvailableContent() {
 </script>
 
 <template>
-  <div class="view">
+  <AppModal title="导出设置" :width="1080" :z-index="1060" @close="emit('close')">
+    <div class="export-dialog">
     <div class="export-main">
       <div class="export-toolbar">
         <span class="hint"
           >已选 <strong style="color: var(--text)">{{ selectedQuestions.length }}</strong> 道题</span
         >
-        <button class="btn btn-ghost btn-sm" @click="router.push('/library')"><ArrowLeft :size="13" /> 返回题库挑选</button>
         <button
           class="btn btn-ghost btn-sm"
           :disabled="!totalQuestions || ui.exportIds.length === totalQuestions"
@@ -418,7 +420,7 @@ async function exportWithAvailableContent() {
             <QuestionThumb :question="q" />
             <div style="flex: 1; min-width: 0">
               <div class="library-text">{{ q.text || '（暂无题干文字）' }}</div>
-              <div class="hint" style="font-size: 11px">{{ q.question_type }} · 难度 {{ q.difficulty }}</div>
+              <div class="hint" style="font-size: 11px">{{ q.question_type }} · {{ difficultyLabel(q.difficulty) }}</div>
             </div>
             <button class="btn btn-sm btn-primary" @click="addQuestion(q.id)"><Plus :size="12" /> 添加</button>
           </div>
@@ -429,9 +431,8 @@ async function exportWithAvailableContent() {
         <div v-if="!selectedQuestions.length" class="empty">
           <div class="empty-icon"><Package :size="24" /></div>
           <div class="empty-title">还没有选择题目</div>
-          <div class="empty-desc">到题库勾选题目，或使用上方「从题库添加」快速挑选。选中的题目会按下面的顺序排版。</div>
+          <div class="empty-desc">关闭弹窗后到题库点「选择题目」挑选，或使用上方「从题库添加」快速添加。选中的题目会按下面的顺序排版。</div>
           <div style="display: flex; gap: 8px; margin-top: 6px">
-            <button class="btn btn-primary" @click="router.push('/library')">去题库挑选</button>
             <button class="btn" @click="showLibrary = true"><Plus :size="14" /> 从题库添加</button>
           </div>
         </div>
@@ -460,7 +461,7 @@ async function exportWithAvailableContent() {
                 <div class="row-text">{{ q.text || '（暂无题干文字，可在题库中生成题目文档）' }}</div>
                 <div class="row-meta">
                   <span class="badge badge-gray">{{ q.question_type }}</span>
-                  <span class="hint" style="font-size: 11px">难度 {{ q.difficulty }}</span>
+                  <span class="hint" style="font-size: 11px">{{ difficultyLabel(q.difficulty) }}</span>
                   <span v-if="q.knowledge.length" class="hint" style="font-size: 11px"
                     >· {{ q.knowledge.slice(0, 2).join(' / ') }}</span
                   >
@@ -489,7 +490,7 @@ async function exportWithAvailableContent() {
       </div>
     </div>
 
-    <aside class="inspector">
+    <aside class="export-side">
       <div class="section-title" style="margin-bottom: 10px">导出格式</div>
       <div class="format-list">
         <button
@@ -614,9 +615,10 @@ async function exportWithAvailableContent() {
         PDF / Word / PPT 按题目文档重新排版；ZIP 导出题目原图。PDF / PPT 文字不可选中。
       </div>
     </aside>
-  </div>
+    </div>
+  </AppModal>
 
-  <AppModal v-if="preflightOpen" title="导出前检查" :width="720" @close="preflightOpen = false">
+  <AppModal v-if="preflightOpen" title="导出前检查" :width="720" :z-index="1070" @close="preflightOpen = false">
     <template #description>
       已选 {{ selectedQuestions.length }} 道题。缺少题目文档的题可在下方生成，或跳过继续导出。
     </template>
@@ -722,6 +724,18 @@ async function exportWithAvailableContent() {
 </template>
 
 <style scoped>
+.export-dialog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  height: min(72vh, 660px);
+}
+.export-side {
+  min-height: 0;
+  overflow: auto;
+  padding-left: 18px;
+  border-left: 1px solid var(--border);
+}
 .export-main {
   flex: 1;
   min-width: 0;

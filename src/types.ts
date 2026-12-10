@@ -157,11 +157,15 @@ export const QUESTION_TYPES = [
 ]
 
 export const DIFFICULTY_LABELS: Record<number, string> = {
-  1: '很容易',
-  2: '较容易',
-  3: '中等',
-  4: '较难',
-  5: '很难'
+  1: '简单',
+  2: '中等',
+  3: '很难',
+  4: '易错题'
+}
+
+/** 难度文案；旧数据里的 1-5 旧档位可能落在新档位之外，统一显示为「未设置」 */
+export function difficultyLabel(level: number): string {
+  return DIFFICULTY_LABELS[level] ?? '未设置'
 }
 
 export const TYPE_BADGE_CLASS: Record<string, string> = {

@@ -1,6 +1,6 @@
 // pdf-lib / pptxgenjs / jszip 体积大且只在对应格式导出时用到：
 // 在各自分支内动态 import，避免进入导出页就一次性加载三种格式的重库
-import type { ExportOptions, Question } from '../types'
+import { difficultyLabel, type ExportOptions, type Question } from '../types'
 import { createTextCanvas, dataUrlToBytes, loadImage, mimeOf, sanitizeFileName } from './image'
 import { renderQuestionBlock } from './contentRender'
 import { exportDocx } from './docxExport'
@@ -374,7 +374,7 @@ export async function exportZip(questions: Question[], options: ExportOptions): 
       analysis: question.analysis
     })
     lines.push(
-      `第 ${i + 1} 题【${question.question_type}｜难度 ${question.difficulty}】${question.knowledge.length ? '｜' + question.knowledge.join('、') : ''}`
+      `第 ${i + 1} 题【${question.question_type}｜${difficultyLabel(question.difficulty)}】${question.knowledge.length ? '｜' + question.knowledge.join('、') : ''}`
     )
     lines.push(question.text || '（暂无题干文字）')
     if (options.showAnswer) lines.push(`答案：${question.answer || '（未填写）'}`)
