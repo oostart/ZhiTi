@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { GripHorizontal, X } from 'lucide-vue-next'
 import { isTopOverlay, popOverlay, pushOverlay } from '../utils/dom'
 
@@ -9,7 +9,16 @@ const emit = defineEmits<{ close: [] }>()
 type PanelKey = 'source' | 'answer'
 
 const token = Symbol('paper-source-viewer')
+const open = ref<Record<PanelKey, boolean>>({ source: !!props.image, answer: !!props.answerImage })
 const offsets = ref<Record<PanelKey, { x: number; y: number }>>({ source: { x: 0, y: 0 }, answer: { x: 0, y: 0 } })
+
+const panels = computed(() =>
+  ([
+    { key: 'source' as const, title: '原图裁剪', src: props.image },
+    { key: 'answer' as const, title: '答案原图', src: props.answerImage }
+  ]).filter((panel) => open.value[panel.key] && !!panel.src)
+)
+const single = computed(() => panels.value.length === 1)
 
 let drag: { key: PanelKey; startX: number; startY: number; originX: number; originY: number } | null = null
 
@@ -35,11 +44,24 @@ function panelStyle(key: PanelKey): Record<string, string> {
   return { transform: `translate(${offsets.value[key].x}px, ${offsets.value[key].y}px)` }
 }
 
+/** 单个关闭；两个都关掉后整体退出 */
+function closePanel(key: PanelKey) {
+  open.value[key] = false
+  if (!open.value.source && !open.value.answer) emit('close')
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !isTopOverlay(token)) return
   event.stopPropagation()
   emit('close')
 }
+
+watch(
+  () => [props.image, props.answerImage] as const,
+  ([image, answerImage]) => {
+    open.value = { source: !!image, answer: !!answerImage }
+  }
+)
 
 onMounted(() => {
   pushOverlay(token)
@@ -55,48 +77,38 @@ onBeforeUnmount(() => {
 <template>
   <teleport to="body">
     <div class="source-viewer" role="dialog" aria-modal="true" aria-label="查看原图">
-      <div class="source-viewer-bar">
-        <span class="source-viewer-tip">按住标题栏可随意拖动两张图片，方便比对</span>
-        <button type="button" class="btn btn-ghost btn-icon" title="关闭" @click="emit('close')">
-          <X :size="16" />
-        </button>
-      </div>
-
-      <div class="source-viewer-stage">
-        <section class="source-card source-card--left" :style="panelStyle('source')">
+      <section
+        v-for="panel in panels"
+        :key="panel.key"
+        class="source-slot"
+        :class="{ 'source-slot--single': single }"
+      >
+        <div class="source-card" :style="panelStyle(panel.key)">
           <header
             class="source-card-head"
-            @pointerdown="startDrag('source', $event)"
-            @pointermove="onDrag('source', $event)"
+            @pointerdown="startDrag(panel.key, $event)"
+            @pointermove="onDrag(panel.key, $event)"
             @pointerup="endDrag"
             @pointercancel="endDrag"
           >
             <GripHorizontal :size="14" />
-            <span>原图裁剪</span>
+            <span>{{ panel.title }}</span>
+            <button
+              type="button"
+              class="source-card-close"
+              title="关闭"
+              aria-label="关闭"
+              @pointerdown.stop
+              @click="closePanel(panel.key)"
+            >
+              <X :size="14" />
+            </button>
           </header>
           <div class="source-card-body">
-            <img v-if="props.image" :src="props.image" alt="原图裁剪" draggable="false" />
-            <div v-else class="hint">没有原图</div>
+            <img :src="panel.src" :alt="panel.title" draggable="false" />
           </div>
-        </section>
-
-        <section class="source-card source-card--right" :style="panelStyle('answer')">
-          <header
-            class="source-card-head"
-            @pointerdown="startDrag('answer', $event)"
-            @pointermove="onDrag('answer', $event)"
-            @pointerup="endDrag"
-            @pointercancel="endDrag"
-          >
-            <GripHorizontal :size="14" />
-            <span>答案原图</span>
-          </header>
-          <div class="source-card-body">
-            <img v-if="props.answerImage" :src="props.answerImage" alt="答案原图" draggable="false" />
-            <div v-else class="hint">还没有答案图片，可在「参考答案」右侧导入</div>
-          </div>
-        </section>
-      </div>
+        </div>
+      </section>
     </div>
   </teleport>
 </template>
@@ -106,35 +118,27 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: 1100;
-  display: flex;
-  flex-direction: column;
-  background: rgba(15, 23, 42, 0.5);
+  background: transparent;
+  pointer-events: none;
 }
-.source-viewer-bar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
-  background: #fff;
-  border-bottom: 1px solid var(--border);
-}
-.source-viewer-tip {
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-.source-viewer-stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-.source-card {
+.source-slot {
   position: absolute;
   top: 24px;
+  left: 4vw;
   width: min(46vw, 560px);
   max-height: calc(100% - 48px);
+  pointer-events: auto;
+}
+.source-slot + .source-slot {
+  left: 52vw;
+}
+.source-slot--single,
+.source-slot--single + .source-slot {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.source-card {
+  max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -143,18 +147,12 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
-.source-card--left {
-  left: 4vw;
-}
-.source-card--right {
-  left: 52vw;
-}
 .source-card-head {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 8px 8px 8px 12px;
   border-bottom: 1px solid var(--border);
   background: #f7f8fb;
   color: var(--text-2);
@@ -166,6 +164,23 @@ onBeforeUnmount(() => {
 }
 .source-card-head:active {
   cursor: grabbing;
+}
+.source-card-close {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.source-card-close:hover {
+  background: var(--border);
+  color: var(--text);
 }
 .source-card-body {
   min-height: 0;

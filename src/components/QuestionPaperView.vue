@@ -255,7 +255,12 @@ onMounted(() =>
             <span v-if="props.dirty" class="badge badge-amber">未保存</span>
           </div>
           <div class="paper-actions">
-            <button class="btn btn-ghost btn-sm" @click="sourceOpen = true">
+            <button
+              class="btn btn-ghost btn-sm"
+              :disabled="!props.image && !props.answerImage"
+              title="查看原图裁剪与答案原图"
+              @click="sourceOpen = true"
+            >
               <ImageIcon :size="14" /> 查看原图
             </button>
             <button class="btn btn-ghost btn-sm" :disabled="props.recognizing" @click="emit('relayout')">

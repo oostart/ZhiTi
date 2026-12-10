@@ -4,6 +4,8 @@ import type { Region } from '../types'
 
 /** 光栅化倍率越高越清晰，内存也越大；页面缓存按最近使用保留 */
 const RASTER_RATIO = 3
+/** 单边像素上限：大幅面页面（A3 及以上、自定义纸张）按固定 3 倍会超出画布上限而失败 */
+const MAX_RASTER_SIDE = 8192
 const MAX_RASTER_CACHE = 2
 
 interface DocxPage {
@@ -115,6 +117,17 @@ async function waitForImages(root: HTMLElement): Promise<void> {
   )
 }
 
+/** 把 docx-preview / jszip 的原始报错翻译成用户能看懂的原因 */
+function describeDocxError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  if (/central directory|zip file|end of data|corrupt/i.test(message)) {
+    return new Error('这不是有效的 .docx 文件；如果是从旧版 Word 保存的 .doc，请先另存为 .docx')
+  }
+  if (/encrypt|password/i.test(message)) return new Error('该 Word 文档已加密，暂不支持导入加密文档')
+  if (/parsererror|xml/i.test(message)) return new Error('Word 文档结构异常，无法解析')
+  return error instanceof Error ? error : new Error(message || 'Word 解析失败')
+}
+
 export async function renderDocxSource(bytes: ArrayBuffer): Promise<RenderedDocx> {
   const host = document.createElement('div')
   host.className = 'docx-source-host'
@@ -134,7 +147,7 @@ export async function renderDocxSource(bytes: ArrayBuffer): Promise<RenderedDocx
     await waitForImages(host)
   } catch (error) {
     host.remove()
-    throw error
+    throw describeDocxError(error)
   }
 
   const pages = paginate(host)
@@ -149,8 +162,10 @@ export async function renderDocxSource(bytes: ArrayBuffer): Promise<RenderedDocx
     const page = pages[index]
     if (page.canvas) return page.canvas
     const { toCanvas } = await loadHtmlToImage()
+    const side = Math.max(page.width, page.height)
+    const pixelRatio = side > 0 ? Math.max(1, Math.min(RASTER_RATIO, MAX_RASTER_SIDE / side)) : RASTER_RATIO
     const canvas = await toCanvas(page.element, {
-      pixelRatio: RASTER_RATIO,
+      pixelRatio,
       backgroundColor: '#ffffff'
     })
     page.canvas = canvas

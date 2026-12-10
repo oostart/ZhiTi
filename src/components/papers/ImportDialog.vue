@@ -88,7 +88,7 @@ async function handleFile(file: File | undefined | null): Promise<void> {
     selectedFile.value = null
     if (fileInput.value) fileInput.value.value = ''
     if (isPdf && /password/i.test(message)) toast('该 PDF 已加密，暂不支持导入加密文档', 'error')
-    else toast('解析失败：文件可能已损坏或格式不支持', 'error')
+    else toast(`解析失败：${message || '文件可能已损坏或格式不支持'}`, 'error')
   } finally {
     parsing.value = false
   }
