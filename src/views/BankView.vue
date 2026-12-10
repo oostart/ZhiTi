@@ -980,12 +980,10 @@ onBeforeUnmount(() => {
             <X :size="12" /> 停止
           </button>
           <button
-            class="btn btn-sm btn-ai"
+            class="btn btn-sm"
             :disabled="batchLayout.running || !unrecognizedQuestions.length"
             @click="startBatchLayout"
           >
-            <Loader2 v-if="batchLayout.running" :size="12" class="spin" />
-            <Sparkles v-else :size="12" />
             {{
               batchLayout.running
                 ? `识别中 ${batchLayout.done}/${batchLayout.total}`

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Brain, Columns2, ImagePlus, Loader2, Save, Sparkles, Tag, X } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { Brain, Image as ImageIcon, ImagePlus, Loader2, Save, Sparkles, Tag, X } from 'lucide-vue-next'
 import ContentEditor from './ContentEditor.vue'
 import AppModal from './AppModal.vue'
+import PaperSourceViewer from './PaperSourceViewer.vue'
 import { compressImage } from '../utils/image'
 import { hasContentDoc } from '../utils/layout'
 import { renderMathText } from '../utils/mathText'
@@ -39,21 +40,16 @@ const emit = defineEmits<{
   (event: 'ai', kind: 'knowledge' | 'analysis'): void
 }>()
 
-const compare = ref(true)
+const sourceOpen = ref(false)
 const knowledgeInput = ref('')
 const answerBox = ref<HTMLTextAreaElement | null>(null)
 const answerFileInput = ref<HTMLInputElement | null>(null)
 const analysisBox = ref<HTMLTextAreaElement | null>(null)
 const answerEditing = ref(false)
 const analysisEditing = ref(false)
-const answerPreview = ref('')
 const figurePreview = ref<AnswerImageBlock | null>(null)
 const answerImageRatio = ref(0)
 const pendingImage = ref('')
-const answerImageBlock = ref<HTMLElement | null>(null)
-const answerImageFlash = ref(false)
-let flashTimer = 0
-onBeforeUnmount(() => window.clearTimeout(flashTimer))
 
 const answerHtml = computed(() => renderMathText(normalizeNumberedList(props.answer)))
 const analysisHtml = computed(() => renderMathText(normalizeNumberedList(props.analysis)))
@@ -145,33 +141,14 @@ async function useAnswerImage(file: Blob) {
   }
 }
 
-/** 答案图只在右栏展示，这里给出位置提示并高亮右栏区块 */
-function revealAnswerImageBlock() {
-  if (!compare.value) return
-  void nextTick(() => {
-    answerImageBlock.value?.scrollIntoView({ block: 'nearest' })
-    answerImageFlash.value = true
-    window.clearTimeout(flashTimer)
-    flashTimer = window.setTimeout(() => {
-      answerImageFlash.value = false
-    }, 1600)
-  })
-}
-
+/** 答案图只在「查看原图」里展示，这里提示查看方式 */
 function applyAnswerImage(dataUrl: string) {
   if (props.answer.trim() || props.answerBlocks.length) {
     pendingImage.value = dataUrl
     return
   }
   emit('update:answer-image', dataUrl)
-  toast(
-    compare.value
-      ? '已放入答案原图（右侧「答案原图」区块），点「AI 识别答案」可转为文字'
-      : '已放入答案原图，点「显示右栏」查看，再点「AI 识别答案」可转为文字',
-    'info',
-    3600
-  )
-  revealAnswerImageBlock()
+  toast('已放入答案原图，点「AI 识别答案」可转为文字，点「查看原图」可对照', 'info', 3600)
 }
 
 function confirmReplaceWithImage() {
@@ -180,14 +157,7 @@ function confirmReplaceWithImage() {
   if (!dataUrl) return
   emit('update:answer-image', dataUrl)
   emit('update:answer', '')
-  toast(
-    compare.value
-      ? '已用图片替换答案文字，图片在右侧「答案原图」，可点「AI 识别答案」转回文字'
-      : '已用图片替换答案文字，点「显示右栏」查看答案原图',
-    'info',
-    3600
-  )
-  revealAnswerImageBlock()
+  toast('已用图片替换答案文字，可点「AI 识别答案」转回文字，点「查看原图」查看答案原图', 'info', 3600)
 }
 
 function removeAnswerImage() {
@@ -285,8 +255,8 @@ onMounted(() =>
             <span v-if="props.dirty" class="badge badge-amber">未保存</span>
           </div>
           <div class="paper-actions">
-            <button class="btn btn-ghost btn-sm" @click="compare = !compare">
-              <Columns2 :size="14" /> {{ compare ? '只看排版' : '对照原图' }}
+            <button class="btn btn-ghost btn-sm" @click="sourceOpen = true">
+              <ImageIcon :size="14" /> 查看原图
             </button>
             <button class="btn btn-ghost btn-sm" :disabled="props.recognizing" @click="emit('relayout')">
               <Loader2 v-if="props.recognizing" :size="14" class="spin" />
@@ -302,7 +272,7 @@ onMounted(() =>
           </div>
         </header>
 
-        <div class="paper-body" :class="{ 'paper-body--compare': compare }">
+        <div class="paper-body">
           <div class="paper-stage">
             <article class="paper-sheet">
               <div v-if="!hasContent" class="paper-doc-empty">
@@ -330,10 +300,44 @@ onMounted(() =>
               <section class="paper-section">
                 <header class="paper-section-head">
                   <h3 class="paper-section-title">参考答案</h3>
+                  <div class="paper-answer-block-actions">
+                    <button
+                      type="button"
+                      class="paper-ai-btn"
+                      :disabled="props.answerRecognizing"
+                      @click="answerFileInput?.click()"
+                    >
+                      <ImagePlus :size="12" /> {{ props.answerImage ? '替换图片' : '导入图片' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="paper-ai-btn"
+                      :disabled="props.answerRecognizing"
+                      @click="recognizeAnswer"
+                    >
+                      <Loader2 v-if="props.answerRecognizing" :size="12" class="spin" />
+                      <Sparkles v-else :size="12" /> AI 识别答案
+                    </button>
+                    <button
+                      v-if="props.answerImage"
+                      type="button"
+                      class="paper-link-btn"
+                      :disabled="props.answerRecognizing"
+                      @click="removeAnswerImage"
+                    >
+                      移除图片
+                    </button>
+                    <input
+                      ref="answerFileInput"
+                      type="file"
+                      accept="image/*"
+                      class="paper-file-input"
+                      @change="onAnswerFileChange"
+                    />
+                  </div>
                 </header>
-                <div v-if="!compare" class="paper-answer-aside-hint">
-                  <span>{{ props.answerImage ? '答案原图已保存，当前右栏隐藏' : '答案原图在右侧栏导入与识别' }}</span>
-                  <button type="button" class="paper-link-btn" @click="compare = true">显示右栏</button>
+                <div v-if="props.answerRecognizing" class="paper-answer-status">
+                  <Loader2 :size="12" class="spin" /> 正在识别图片中的文字与公式…
                 </div>
                 <div class="paper-answer-body" tabindex="0" @paste="onAnswerPaste">
                   <template v-if="!answerEditing">
@@ -366,7 +370,7 @@ onMounted(() =>
                         </template>
                       </div>
                       <div v-else-if="props.answer.trim()" class="paper-richtext" v-html="answerHtml" />
-                      <span v-else class="paper-placeholder">尚未填写，可直接输入；粘贴截图会放到右侧「答案原图」</span>
+                      <span v-else class="paper-placeholder">尚未填写，可直接输入；粘贴截图会保存为答案原图</span>
                     </div>
                   </template>
                   <template v-else>
@@ -380,7 +384,7 @@ onMounted(() =>
                       :value="props.answer"
                       rows="2"
                       spellcheck="false"
-                      placeholder="尚未填写，可直接输入；粘贴截图会放到右侧「答案原图」"
+                      placeholder="尚未填写，可直接输入；粘贴截图会保存为答案原图"
                       @input="onAnswerInput"
                       @blur="answerEditing = false"
                     />
@@ -473,73 +477,14 @@ onMounted(() =>
               </section>
             </article>
           </div>
-
-          <aside v-if="compare" class="paper-source">
-            <div class="paper-source-head">
-              <span>原图裁剪</span>
-              <span class="paper-source-hint">对照校对</span>
-            </div>
-            <img v-if="props.image" :src="props.image" alt="原图裁剪" />
-            <div v-else class="hint">没有原图</div>
-
-            <section class="paper-answer-block">
-              <div class="paper-source-head">
-                <span>答案原图</span>
-                <div class="paper-answer-block-actions">
-                  <button
-                    type="button"
-                    class="paper-ai-btn"
-                    :disabled="props.answerRecognizing"
-                    @click="answerFileInput?.click()"
-                  >
-                    <ImagePlus :size="12" /> {{ props.answerImage ? '替换图片' : '导入图片' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="paper-ai-btn"
-                    :disabled="props.answerRecognizing"
-                    @click="recognizeAnswer"
-                  >
-                    <Loader2 v-if="props.answerRecognizing" :size="12" class="spin" />
-                    <Sparkles v-else :size="12" /> AI 识别答案
-                  </button>
-                </div>
-                <input
-                  ref="answerFileInput"
-                  type="file"
-                  accept="image/*"
-                  class="paper-file-input"
-                  @change="onAnswerFileChange"
-                />
-              </div>
-              <div v-if="props.answerRecognizing" class="paper-answer-status">
-                <Loader2 :size="12" class="spin" /> 正在识别图片中的文字与公式…
-              </div>
-              <div
-                v-if="props.answerImage"
-                ref="answerImageBlock"
-                class="paper-answer-image"
-                :class="{ 'is-thumb': !!props.answer.trim(), 'is-flash': answerImageFlash }"
-              >
-                <img
-                  :src="props.answerImage"
-                  alt="答案图片"
-                  title="点击放大预览"
-                  @click="answerPreview = props.answerImage"
-                />
-                <div class="paper-answer-image-bar">
-                  <span>答案图片</span>
-                  <button type="button" @click="answerPreview = props.answerImage">预览</button>
-                  <button type="button" :disabled="props.answerRecognizing" @click="answerFileInput?.click()">
-                    替换
-                  </button>
-                  <button type="button" :disabled="props.answerRecognizing" @click="removeAnswerImage">移除</button>
-                </div>
-              </div>
-              <div v-else class="paper-answer-empty">还没有答案图片，可点「导入图片」，或在左侧答案区直接粘贴截图</div>
-            </section>
-          </aside>
         </div>
+
+        <PaperSourceViewer
+          v-if="sourceOpen"
+          :image="props.image"
+          :answer-image="props.answerImage"
+          @close="sourceOpen = false"
+        />
 
         <AppModal
           v-if="pendingImage"
@@ -556,12 +501,6 @@ onMounted(() =>
             <button class="btn" @click="pendingImage = ''">取消</button>
             <button class="btn btn-primary" @click="confirmReplaceWithImage">替换为图片</button>
           </template>
-        </AppModal>
-
-        <AppModal v-if="answerPreview" title="答案图片预览" :width="720" :z-index="1060" @close="answerPreview = ''">
-          <div class="paper-answer-preview">
-            <img :src="answerPreview" alt="答案图片" />
-          </div>
         </AppModal>
 
         <AppModal v-if="figurePreview" title="答案插图预览" :width="760" :z-index="1060" @close="figurePreview = null">
@@ -624,9 +563,6 @@ onMounted(() =>
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   background: #eceef4;
-}
-.paper-body--compare {
-  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
 }
 .paper-stage {
   min-height: 0;
@@ -732,41 +668,11 @@ onMounted(() =>
   color: #5145cd;
   font-size: 11.5px;
 }
-.paper-answer-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 6px;
-  padding-top: 12px;
-  border-top: 1px dashed var(--border);
-}
 .paper-answer-block-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-}
-.paper-answer-empty {
-  padding: 10px 12px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--text-3);
-  font-size: 12px;
-  line-height: 1.6;
-}
-.paper-answer-aside-hint {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-  padding: 6px 10px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  background: #fafbfe;
-  color: var(--text-3);
-  font-size: 12px;
 }
 .paper-link-btn {
   padding: 0;
@@ -777,75 +683,18 @@ onMounted(() =>
   cursor: pointer;
   white-space: nowrap;
 }
-.paper-link-btn:hover {
+.paper-link-btn:hover:not(:disabled) {
   text-decoration: underline;
+}
+.paper-link-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .paper-file-input {
   display: none;
 }
 .paper-answer-body {
   outline: none;
-}
-.paper-answer-image {
-  margin: 0;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #fbfcfe;
-}
-.paper-answer-image.is-flash {
-  border-color: #7c6cf0;
-  box-shadow: 0 0 0 3px rgba(124, 108, 240, 0.16);
-}
-.paper-answer-image img {
-  display: block;
-  max-width: 100%;
-  max-height: 260px;
-  margin: 0 auto;
-  border-radius: 4px;
-  background: #fff;
-  cursor: zoom-in;
-}
-.paper-answer-image.is-thumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px;
-}
-.paper-answer-image.is-thumb img {
-  max-width: 140px;
-  max-height: 48px;
-  margin: 0;
-}
-.paper-answer-image-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  color: var(--text-3);
-  font-size: 11.5px;
-}
-.paper-answer-image.is-thumb .paper-answer-image-bar {
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  margin-top: 0;
-  white-space: nowrap;
-}
-.paper-answer-image-bar button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #5145cd;
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.paper-answer-image-bar button:hover {
-  text-decoration: underline;
-}
-.paper-answer-image-bar button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 .paper-answer-preview img {
   display: block;
@@ -1029,43 +878,6 @@ onMounted(() =>
   font-size: 12px;
   cursor: pointer;
 }
-.paper-source {
-  align-self: start;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  overflow: auto;
-  padding: 14px;
-  background: #f7f8fb;
-  border-left: 1px solid var(--border);
-}
-.paper-source-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
-}
-.paper-source-hint {
-  color: var(--text-3);
-  font-weight: 400;
-}
-.paper-source img {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 60vh;
-  object-fit: contain;
-  object-position: top center;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
 .spin {
   animation: paper-spin 0.8s linear infinite;
 }
@@ -1075,21 +887,6 @@ onMounted(() =>
   }
 }
 @media (max-width: 980px) {
-  .paper-body--compare {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-  .paper-source {
-    max-height: 46vh;
-    border-top: 1px solid var(--border);
-    border-left: 0;
-  }
-  .paper-source > img {
-    max-height: 22vh;
-  }
-  .paper-source .paper-answer-image img {
-    max-height: 140px;
-  }
   .paper-sheet {
     min-height: 480px;
     padding: 24px;
