@@ -16,15 +16,13 @@ function reload(): void {
     <div class="boot-failure-card">
       <div class="boot-failure-icon"><AlertTriangle :size="26" /></div>
       <h1>页面加载失败</h1>
-      <p>
-        前端资源没有加载完成。开发模式下请确认终端里的 Vite 正在运行；如果仍然失败，重启应用或清理 WebView2 缓存后再试。
-      </p>
+      <p>页面没有加载完成。请先关闭知题再重新打开；如果还是不行，可以清理一下应用缓存后再试。</p>
       <pre v-if="detail && showDetail" class="boot-failure-detail">{{ detail }}</pre>
       <div class="boot-failure-actions">
         <button class="btn btn-primary" @click="reload"><RotateCw :size="14" /> 重新加载</button>
         <button class="btn" @click="showDetail = false">隐藏详情</button>
       </div>
-      <p class="hint">若问题持续出现，可在终端执行 <code>npm run clean:webview</code>（需先关闭应用）。</p>
+      <p class="hint">如果问题一直出现，请联系技术支持，并附上下面的错误详情。</p>
     </div>
   </div>
 </template>

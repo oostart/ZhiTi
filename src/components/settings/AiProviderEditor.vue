@@ -1,6 +1,16 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
-import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, Loader2, Plus, RefreshCw, Search, Trash2 } from 'lucide-vue-next'
+import { computed, nextTick, reactive, ref } from 'vue'
+import {
+  ChevronRight,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2
+} from 'lucide-vue-next'
 import AppModal from '../AppModal.vue'
 import { toast } from '../../composables/toast'
 import { aiCredentialMask, aiKeyFor, saveAiProvider, security } from '../../store'
@@ -66,6 +76,7 @@ function switchMode(mode: 'catalog' | 'custom'): void {
   draft.baseURL = ''
   draft.models = []
   keyDraft.value = ''
+  keyTouched.value = false
   keyRemoving.value = false
   discoveryOpen.value = false
   testResult.value = null
@@ -76,6 +87,8 @@ const savedMask = computed(() => (props.mode === 'edit' ? aiCredentialMask(props
 const keyDraft = ref('')
 const keyRemoving = ref(false)
 const showKey = ref(false)
+/** 用户是否已经开始输入新密钥；没开始时输入框展示已保存密钥的掩码。 */
+const keyTouched = ref(false)
 
 const keyWarning = computed(() => {
   const value = sanitizeApiKey(keyDraft.value)
@@ -90,21 +103,57 @@ const credentialChange = computed<AiCredentialChange>(() => {
   return { kind: 'keep' }
 })
 
-const keyStatusText = computed(() => {
-  if (keyDraft.value) return '保存后将替换已存密钥'
-  if (keyRemoving.value) return '保存后将删除已保存的密钥'
-  if (savedMask.value)
-    return security.keyStorage === 'plain' ? '已保存（凭据管理器不可用，当前为明文兜底）' : '已保存到系统凭据管理器'
-  return '尚未配置密钥'
+/** 输入框展示值：没改动时显示已保存密钥的掩码；开始输入后显示用户输入的内容。 */
+const keyDisplayValue = computed(() => {
+  if (keyRemoving.value) return ''
+  if (!keyTouched.value && savedMask.value) return savedMask.value
+  return keyDraft.value
 })
+
+/** 已保存的密钥永远以掩码显示；只有正在输入的新密钥才能点眼睛查看。 */
+const keyInputType = computed(() =>
+  savedMask.value && !keyTouched.value ? 'text' : showKey.value ? 'text' : 'password'
+)
+
+const keyStatusText = computed(() => {
+  if (keyRemoving.value) return '保存后删除密钥。'
+  if (keyDraft.value) return savedMask.value ? '保存后覆盖原密钥。' : '保存后保存在本机。'
+  if (savedMask.value) {
+    return security.keyStorage === 'plain' ? '已保存（未加密）。' : '已保存，无法查看完整密钥。'
+  }
+  return '未填写。'
+})
+
+function onKeyFocus(): void {
+  if (!savedMask.value || keyTouched.value) return
+  keyTouched.value = true
+  keyDraft.value = ''
+  showKey.value = false
+}
+
+function onKeyInput(event: Event): void {
+  keyTouched.value = true
+  keyDraft.value = (event.target as HTMLInputElement).value
+  keyRemoving.value = false
+  if (!keyDraft.value) showKey.value = false
+}
+
+function onKeyBlur(): void {
+  // 点进输入框但什么都没填：恢复显示掩码，避免看起来像没填过
+  if (!keyTouched.value || keyDraft.value || keyRemoving.value) return
+  keyTouched.value = false
+}
 
 function stageRemoveKey(): void {
   keyDraft.value = ''
+  keyTouched.value = false
   keyRemoving.value = true
 }
 
 function undoRemoveKey(): void {
   keyRemoving.value = false
+  keyTouched.value = false
+  keyDraft.value = ''
 }
 
 /** 探测/测试用的密钥：草稿优先，其次已保存的密钥（只用于出站请求，不回填输入框）。 */
@@ -116,29 +165,42 @@ function draftKey(): string {
 
 // ---------- 模型列表 ----------
 
-const newModelId = ref('')
-const expanded = reactive<Record<string, boolean>>({})
+const listRef = ref<HTMLElement | null>(null)
+/** 展开态按行序号记录：编辑模型 ID 时不会因为 key 变化而重建输入框。 */
+const expanded = reactive<Record<number, boolean>>({})
 
-function addModel(): void {
-  const id = newModelId.value.trim()
-  if (!id) return
-  if (draft.models.some((model) => model.id === id)) {
-    toast(`模型「${id}」已在列表中`, 'warning')
-    return
-  }
-  draft.models.push({ id, name: id, input: modelInputFromId(id) })
-  newModelId.value = ''
+async function addModel(): Promise<void> {
+  draft.models.push({ id: '', name: '', input: ['text'] })
+  await nextTick()
+  const inputs = listRef.value?.querySelectorAll<HTMLInputElement>('.model-id')
+  inputs?.[inputs.length - 1]?.focus()
 }
 
 function removeModel(index: number): void {
   draft.models.splice(index, 1)
+  delete expanded[index]
 }
 
-function moveModelRow(index: number, delta: number): void {
-  const target = index + delta
-  if (target < 0 || target >= draft.models.length) return
-  const [moved] = draft.models.splice(index, 1)
-  draft.models.splice(target, 0, moved)
+const dragIndex = ref<number | null>(null)
+/** 只有按住手柄时才允许拖动，避免影响输入框里选中文字。 */
+const dragEnabled = ref(false)
+
+function onRowDragStart(index: number): void {
+  dragIndex.value = index
+}
+
+function onRowDrop(index: number): void {
+  const from = dragIndex.value
+  dragIndex.value = null
+  dragEnabled.value = false
+  if (from === null || from === index) return
+  const [moved] = draft.models.splice(from, 1)
+  draft.models.splice(index, 0, moved)
+}
+
+function onRowDragEnd(): void {
+  dragIndex.value = null
+  dragEnabled.value = false
 }
 
 function toggleInput(model: AiModel, modality: 'text' | 'image', checked: boolean): void {
@@ -146,7 +208,7 @@ function toggleInput(model: AiModel, modality: 'text' | 'image', checked: boolea
   if (checked) next.add(modality)
   else next.delete(modality)
   if (!next.size) {
-    toast('至少要保留一种输入类型', 'warning')
+    toast('至少保留一种输入类型。', 'warning')
     return
   }
   model.input = (['text', 'image'] as const).filter((item) => next.has(item))
@@ -187,7 +249,7 @@ async function openDiscovery(): Promise<void> {
     })
     discovery.candidates = models
     discovery.checked = models.map((model) => model.id).filter((id) => draft.models.some((item) => item.id === id))
-    if (!models.length) discovery.error = '接口没有返回模型，请手动填写模型 ID'
+    if (!models.length) discovery.error = '服务商未返回模型，请手动添加模型 ID'
   } catch (error) {
     discovery.candidates = []
     discovery.checked = []
@@ -223,29 +285,33 @@ function applyDiscovery(): void {
     next.push({ ...candidate, input: candidate.input.length ? candidate.input : modelInputFromId(candidate.id) })
   }
   if (!next.length) {
-    toast('至少保留一个模型', 'warning')
+    toast('至少保留一个模型。', 'warning')
     return
   }
   draft.models = next
+  for (const key of Object.keys(expanded)) delete expanded[Number(key)]
   discoveryOpen.value = false
 }
 
 // ---------- 测试连接 ----------
 
 const testing = ref(false)
+const testableModels = computed(() => draft.models.filter((model) => model.id.trim()))
 const testModelId = ref(props.initial.models[0]?.id ?? '')
 const testResult = ref<{ ok: boolean; text: string } | null>(null)
-const testModel = computed(() => draft.models.find((model) => model.id === testModelId.value) ?? draft.models[0])
+const testModel = computed(
+  () => testableModels.value.find((model) => model.id === testModelId.value) ?? testableModels.value[0]
+)
 
 async function runTest(): Promise<void> {
   const model = testModel.value
   if (!model) {
-    toast('请先添加模型，再测试连接', 'warning')
+    toast('请先填写模型 ID。', 'warning')
     return
   }
   const key = draftKey()
   if (!key) {
-    toast('请先填写 API 密钥，再测试连接', 'warning')
+    toast('请先填写 API 密钥。', 'warning')
     return
   }
   if (keyWarning.value) {
@@ -270,8 +336,8 @@ async function runTest(): Promise<void> {
       ok: true,
       text:
         result.modelCount !== null
-          ? `连接成功 · 延迟 ${result.latencyMs} ms · 接口返回 ${result.modelCount} 个可用模型`
-          : `连接成功 · 延迟 ${result.latencyMs} ms · 模型回复：${(result.reply || '').slice(0, 24)}`
+          ? `连接成功 · ${result.latencyMs} ms · ${result.modelCount} 个模型`
+          : `连接成功 · ${result.latencyMs} ms`
     }
   } catch (error) {
     testResult.value = { ok: false, text: (error as Error).message || '连接失败' }
@@ -285,7 +351,7 @@ async function runTest(): Promise<void> {
 const saving = ref(false)
 const showIssues = ref(false)
 const protocolLabel = computed(
-  () => PROTOCOL_CHOICES.find((choice) => choice.id === draft.api)?.label ?? 'OpenAI Chat Completions'
+  () => PROTOCOL_CHOICES.find((choice) => choice.id === draft.api)?.label ?? 'OpenAI 兼容'
 )
 
 const issues = computed(() => {
@@ -304,7 +370,7 @@ const issues = computed(() => {
 async function save(): Promise<void> {
   const id = draft.id.trim()
   if (props.mode === 'add' && props.existingIds.includes(id)) {
-    toast(`Provider ID「${id}」已存在，请换一个或直接编辑已有服务商`, 'warning', 5200)
+    toast(`服务商代号「${id}」已存在。`, 'warning', 5200)
     return
   }
   // 数字输入清空后会变成空串：保存前剔除无效容量，避免误报校验错误
@@ -343,7 +409,7 @@ async function save(): Promise<void> {
   saving.value = true
   try {
     await saveAiProvider(provider, credentialChange.value)
-    toast('模型提供商已保存', 'success')
+    toast('已保存', 'success')
     emit('saved')
   } catch (error) {
     toast('保存失败：' + ((error as Error).message || '未知错误'), 'error', 5600)
@@ -356,9 +422,7 @@ const title = computed(() =>
   props.mode === 'add' ? '添加模型提供商' : `编辑 ${props.initial.displayName || props.initial.id}`
 )
 const description = computed(() =>
-  props.mode === 'add'
-    ? '从内置目录采用一个服务商，或声明一个自定义的模型 API；内置目录只提供端点与协议，模型需从接口获取或手动添加。'
-    : '修改端点、模型目录与凭据；Provider ID 创建后不可更改。'
+  props.mode === 'add' ? '选择内置服务商，或填写自己的接口地址。' : '服务商代号创建后不可更改。'
 )
 </script>
 
@@ -377,10 +441,7 @@ const description = computed(() =>
           >
             内置服务商
           </button>
-          <button :class="{ active: addMode === 'custom' }" @click="switchMode('custom')">自定义模型 API</button>
-        </div>
-        <div v-if="!catalogChoices.length" class="hint" style="margin-top: 4px">
-          内置服务商都已添加，可声明一个自定义模型 API。
+          <button :class="{ active: addMode === 'custom' }" @click="switchMode('custom')">自定义接口</button>
         </div>
       </div>
 
@@ -396,15 +457,13 @@ const description = computed(() =>
             {{ entry.displayName }}（{{ entry.id }}）
           </option>
         </select>
-        <div class="hint" style="margin-top: 4px">
-          目录只提供端点、协议与显示名；模型列表由「获取可用模型」或手动添加产生，保存后仍可逐项修改。
-        </div>
+        <div class="hint" style="margin-top: 4px">模型需点「获取可用模型」或手动添加。</div>
       </div>
 
       <template v-if="mode === 'edit' || addMode === 'custom' || chosenCatalogId">
         <div class="field-row">
           <div class="field">
-            <label class="label">Provider ID</label>
+            <label class="label">服务商代号</label>
             <input
               v-model="draft.id"
               class="input mono"
@@ -412,7 +471,7 @@ const description = computed(() =>
               placeholder="例如 my-gateway"
               spellcheck="false"
             />
-            <div class="hint" style="margin-top: 4px">永久标识，创建后不可修改；凭据也按它归档。</div>
+            <div class="hint" style="margin-top: 4px">创建后不可修改。</div>
           </div>
           <div class="field">
             <label class="label">显示名称</label>
@@ -422,17 +481,19 @@ const description = computed(() =>
 
         <div class="field-row">
           <div class="field">
-            <label class="label">基础 URL</label>
+            <label class="label">接口地址</label>
             <input
               v-model="draft.baseURL"
               class="input mono"
               placeholder="https://gateway.example.com/v1"
               spellcheck="false"
             />
-            <div class="hint" style="margin-top: 4px">只放行 https 与本机回环地址；末尾斜杠会被忽略。</div>
+            <div class="hint" style="margin-top: 4px">
+              只需填到根地址，路径会自动补全；需以 https 开头（本机服务除外）。
+            </div>
           </div>
           <div class="field">
-            <label class="label">API 协议</label>
+            <label class="label">接口类型</label>
             <div class="protocol-chip">{{ protocolLabel }}</div>
           </div>
         </div>
@@ -441,14 +502,16 @@ const description = computed(() =>
           <label class="label">API 密钥</label>
           <div class="key-box">
             <input
-              v-model="keyDraft"
+              :value="keyDisplayValue"
               class="input mono"
-              :type="showKey ? 'text' : 'password'"
+              :type="keyInputType"
               spellcheck="false"
-              @input="keyRemoving = false"
+              @focus="onKeyFocus"
+              @input="onKeyInput"
+              @blur="onKeyBlur"
             />
             <button
-              v-if="keyDraft"
+              v-if="keyTouched && keyDraft"
               class="key-toggle"
               :title="showKey ? '隐藏密钥' : '显示密钥'"
               @click="showKey = !showKey"
@@ -459,14 +522,12 @@ const description = computed(() =>
           </div>
           <div v-if="keyWarning" class="hint" style="color: var(--zt-state-error); margin-top: 6px">{{ keyWarning }}</div>
           <div class="key-status" :class="{ warning: security.keyStorage === 'plain' }">{{ keyStatusText }}</div>
-          <div v-if="savedMask && !keyDraft" class="key-actions">
-            <button v-if="!keyRemoving" class="btn btn-ghost btn-sm" @click="stageRemoveKey">清除已保存密钥</button>
-            <template v-else>
-              <span class="hint">保存后将删除密钥并使用环境/无认证</span>
-              <button class="btn btn-ghost btn-sm" @click="undoRemoveKey">撤销</button>
-            </template>
+          <div v-if="savedMask && !keyDraft && !keyRemoving" class="key-actions">
+            <button class="btn btn-ghost btn-sm" @click="stageRemoveKey">清除已保存的密钥</button>
           </div>
-          <div v-else-if="savedMask" class="hint" style="margin-top: 4px">已保存的密钥只写；新输入会整项替换。</div>
+          <div v-else-if="keyRemoving" class="key-actions">
+            <button class="btn btn-ghost btn-sm" @click="undoRemoveKey">撤销删除</button>
+          </div>
         </div>
 
         <div class="field">
@@ -478,38 +539,41 @@ const description = computed(() =>
             </button>
           </div>
 
-          <div class="model-list">
-            <div v-for="(model, index) in draft.models" :key="`${model.id}-${index}`" class="model-row">
-              <div class="model-order">
-                <button
-                  class="btn btn-ghost btn-icon"
-                  title="上移"
-                  :disabled="index === 0"
-                  @click="moveModelRow(index, -1)"
-                >
-                  <ArrowUp :size="13" />
-                </button>
-                <button
-                  class="btn btn-ghost btn-icon"
-                  title="下移"
-                  :disabled="index === draft.models.length - 1"
-                  @click="moveModelRow(index, 1)"
-                >
-                  <ArrowDown :size="13" />
-                </button>
+          <div ref="listRef" class="model-list">
+            <div
+              v-for="(model, index) in draft.models"
+              :key="index"
+              class="model-row"
+              :class="{ dragging: dragIndex === index }"
+              :draggable="dragEnabled"
+              @dragstart="onRowDragStart(index)"
+              @dragover.prevent
+              @drop.prevent="onRowDrop(index)"
+              @dragend="onRowDragEnd"
+            >
+              <div
+                class="drag-handle"
+                title="拖动调整顺序"
+                @mousedown="dragEnabled = true"
+                @mouseup="dragEnabled = false"
+              >
+                <GripVertical :size="15" />
               </div>
               <input v-model="model.id" class="input mono model-id" placeholder="模型 ID" spellcheck="false" />
-              <input v-model="model.name" class="input model-name" placeholder="显示名称（可选）" spellcheck="false" />
-              <span v-if="model.input.includes('image')" class="badge badge-teal">识图</span>
-              <button class="btn btn-ghost btn-sm" @click="expanded[model.id] = !expanded[model.id]">
-                选项 <ChevronDown :size="12" :style="{ transform: expanded[model.id] ? 'rotate(180deg)' : '' }" />
+              <input v-model="model.name" class="input model-name" placeholder="显示名称" spellcheck="false" />
+              <button
+                class="btn btn-ghost btn-icon"
+                :title="expanded[index] ? '收起选项' : '展开选项'"
+                @click="expanded[index] = !expanded[index]"
+              >
+                <ChevronRight :size="14" :class="{ open: expanded[index] }" />
               </button>
               <button class="btn btn-ghost btn-icon" title="删除模型" @click="removeModel(index)">
-                <Trash2 :size="13" />
+                <Trash2 :size="14" />
               </button>
-              <div v-if="expanded[model.id]" class="model-options">
+              <div v-if="expanded[index]" class="model-options">
                 <label class="mini-field">
-                  上下文窗口
+                  上下文长度
                   <input v-model.number="model.contextWindow" type="number" min="1" class="input" placeholder="可选" />
                 </label>
                 <label class="mini-field">
@@ -536,27 +600,14 @@ const description = computed(() =>
                       图片
                     </label>
                   </div>
+                  <div class="hint">识别题目需勾选「图片」。</div>
                 </div>
               </div>
             </div>
-            <div v-if="!draft.models.length" class="hint">
-              还没有模型：点「获取可用模型」从接口拉取，或输入模型 ID 后添加。
-            </div>
           </div>
 
-          <div class="add-model-row">
-            <input
-              v-model="newModelId"
-              class="input mono"
-              placeholder="输入模型 ID 后回车或点添加，例如 qwen-vl-max"
-              spellcheck="false"
-              @keydown.enter.prevent="addModel"
-            />
-            <button class="btn btn-sm" @click="addModel"><Plus :size="13" /> 添加模型</button>
-          </div>
-          <div class="hint" style="margin-top: 4px">
-            题目与答案识别需要模型勾选「图片」输入；顺序即模型选择器中的展示顺序。
-          </div>
+          <button class="btn btn-sm add-model" @click="addModel"><Plus :size="13" /> 添加模型</button>
+          <div v-if="!draft.models.length" class="hint">还没有模型。</div>
         </div>
 
         <div v-if="discoveryOpen" class="discovery">
@@ -564,11 +615,8 @@ const description = computed(() =>
             <strong>可用模型</strong>
             <button class="btn btn-ghost btn-sm" @click="discoveryOpen = false">收起</button>
           </div>
-          <div class="hint" style="margin-top: 2px">
-            以下模型来自接口 <span class="mono">GET /models</span> 的真实返回；「识图」标记按模型 ID
-            保守推断，保存后可在模型「选项」里逐项修改。
-          </div>
-          <div v-if="discovery.loading" class="hint"><Loader2 :size="12" class="spin" /> 正在询问端点…</div>
+          <div class="hint" style="margin-top: 2px">「识图」为推断结果，可在选项中修改。</div>
+          <div v-if="discovery.loading" class="hint"><Loader2 :size="12" class="spin" /> 正在获取…</div>
           <div v-else-if="discovery.error" class="hint" style="color: var(--zt-state-error)">{{ discovery.error }}</div>
           <template v-else>
             <div class="discovery-search">
@@ -588,15 +636,15 @@ const description = computed(() =>
               <div v-if="!filteredCandidates.length" class="hint">没有匹配的模型。</div>
             </div>
             <div class="discovery-actions">
-              <span class="hint">已选 {{ discovery.checked.length }} 个；未列出的已有模型保持不变</span>
+              <span class="hint">已选 {{ discovery.checked.length }} 个</span>
               <button class="btn btn-sm btn-primary" @click="applyDiscovery">更新列表</button>
             </div>
           </template>
         </div>
 
         <div class="test-row">
-          <select v-if="draft.models.length" v-model="testModelId" class="select" style="max-width: 240px">
-            <option v-for="model in draft.models" :key="model.id" :value="model.id">{{ model.id }}</option>
+          <select v-if="testableModels.length" v-model="testModelId" class="select" style="max-width: 240px">
+            <option v-for="model in testableModels" :key="model.id" :value="model.id">{{ model.id }}</option>
           </select>
           <button class="btn btn-sm" :disabled="testing" @click="runTest">
             <Loader2 v-if="testing" :size="13" class="spin" />
@@ -701,31 +749,39 @@ const description = computed(() =>
 .model-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px;
+  gap: 8px;
+  padding: 8px 10px;
   border: var(--zt-hairline) solid var(--zt-border-l3);
-  border-radius: var(--zt-radius-sm);
+  border-radius: var(--zt-radius-md);
   background: var(--zt-bg-layer-2);
   flex-wrap: wrap;
 }
-.model-order {
+.model-row.dragging {
+  opacity: 0.5;
+}
+.drag-handle {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  cursor: grab;
+  color: var(--zt-label-tertiary);
+}
+.drag-handle:active {
+  cursor: grabbing;
 }
 .model-id {
-  flex: 1 1 180px;
-  min-width: 140px;
+  flex: 1 1 160px;
+  min-width: 0;
 }
 .model-name {
-  flex: 1 1 130px;
-  min-width: 110px;
+  flex: 1 1 160px;
+  min-width: 0;
 }
 .model-options {
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 4px 6px 2px 30px;
+  padding: 4px 6px 2px 24px;
 }
 .mini-field {
   display: flex;
@@ -749,13 +805,11 @@ const description = computed(() =>
   font-size: 12px;
   color: var(--text-2);
 }
-.add-model-row {
-  display: flex;
-  gap: 8px;
+.add-model {
   margin-top: 8px;
 }
-.add-model-row .input {
-  flex: 1;
+.btn-icon.open {
+  transform: rotate(90deg);
 }
 .discovery {
   margin-top: 6px;

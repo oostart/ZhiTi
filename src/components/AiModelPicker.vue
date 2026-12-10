@@ -54,7 +54,7 @@ async function choose(option: AiSelectionOption): Promise<void> {
   try {
     await selectAiModel({ provider: option.provider, model: option.model })
     if (configured) toast(`已切换到 ${option.model}${option.vision ? '（识图）' : ''}`, 'success', 2400)
-    else toast('已选择该模型，但所属服务商尚未配置密钥；请到「设置」补充密钥', 'warning', 4200)
+    else toast('该服务商未配置密钥，请到设置中补充。', 'warning', 4200)
   } catch (error) {
     toast('切换模型失败：' + ((error as Error).message || '未知错误'), 'error', 5200)
   }
@@ -110,7 +110,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentPointe
         </button>
       </div>
 
-      <div v-if="!options.length" class="pick-empty">还没有可用模型，请先在设置中添加提供商。</div>
+      <div v-if="!options.length" class="pick-empty">请先在设置中添加服务商。</div>
 
       <button class="pick-manage" @click="manage"><Settings2 :size="13" /> 管理模型与密钥…</button>
     </div>

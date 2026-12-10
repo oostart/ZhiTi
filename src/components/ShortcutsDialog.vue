@@ -3,22 +3,21 @@ import AppModal from './AppModal.vue'
 import { ui } from '../store'
 
 const shortcuts: { keys: string[]; label: string }[] = [
-  { keys: ['Ctrl', 'K'], label: '打开命令面板（搜索题目、试卷、页面）' },
+  { keys: ['Ctrl', 'K'], label: '打开命令面板' },
   { keys: ['?'], label: '打开快捷键说明' },
-  { keys: ['J', 'K'], label: '题库中上下移动当前题目' },
-  { keys: ['Enter'], label: '题库中打开当前题目文档' },
-  { keys: ['X'], label: '题库中勾选/取消勾选当前题目' },
+  { keys: ['J', 'K'], label: '上下移动题目' },
+  { keys: ['Enter'], label: '打开题目文档' },
+  { keys: ['X'], label: '勾选/取消题目' },
   { keys: ['Ctrl', 'S'], label: '保存当前题目修改' },
   { keys: ['Esc'], label: '关闭弹窗 / 取消当前框选' },
-  { keys: ['空格', '拖动'], label: '切割页平移画布' },
-  { keys: ['Ctrl', '滚轮'], label: '切割页缩放画布' },
-  { keys: ['PgUp', 'PgDn'], label: '切割页翻页' }
+  { keys: ['空格', '拖动'], label: '平移画布' },
+  { keys: ['Ctrl', '滚轮'], label: '缩放画布' },
+  { keys: ['PgUp', 'PgDn'], label: '翻页' }
 ]
 </script>
 
 <template>
   <AppModal v-if="ui.helpOpen" title="快捷键" :width="560" :z-index="1250" @close="ui.helpOpen = false">
-    <template #description>熟悉这些按键可以明显加快日常组卷与校对。</template>
     <div class="shortcut-list">
       <div v-for="item in shortcuts" :key="item.label" class="shortcut-row">
         <span class="shortcut-keys">

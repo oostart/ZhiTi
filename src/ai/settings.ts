@@ -287,24 +287,24 @@ export function pickAutoModel(models: readonly AiModel[]): AiModel | null {
 export function providerIssues(provider: AiProviderConfig): string[] {
   const issues: string[] = []
   if (!PROVIDER_ID_PATTERN.test(provider.id)) {
-    issues.push('Provider ID 只能使用小写字母、数字、连字符与下划线，并以字母开头（创建后不可修改）')
+    issues.push('服务商代号需以小写字母开头，仅含小写字母、数字、- 和 _。')
   }
-  if (!provider.displayName.trim()) issues.push('请填写显示名称')
+  if (!provider.displayName.trim()) issues.push('请填写显示名称。')
   const urlIssue = baseUrlIssue(provider.baseURL)
   if (urlIssue) issues.push(urlIssue)
-  if (!provider.models.length) issues.push('至少添加一个模型')
+  if (!provider.models.length) issues.push('至少添加一个模型。')
   const ids = new Set<string>()
   for (const [index, model] of provider.models.entries()) {
-    const label = `第 ${index + 1} 个模型`
-    if (!model.id.trim()) issues.push(`${label}缺少模型 ID`)
-    else if (ids.has(model.id)) issues.push(`模型 ID「${model.id}」重复`)
+    const order = index + 1
+    if (!model.id.trim()) issues.push(`模型 ${order}: 模型 ID 不能为空。`)
+    else if (ids.has(model.id)) issues.push(`模型 ID「${model.id}」重复。`)
     ids.add(model.id)
-    if (!model.input.length) issues.push(`模型「${model.id || label}」至少选择一种输入类型`)
+    if (!model.input.length) issues.push(`模型「${model.id || order}」: 至少选择一种输入类型。`)
     if (model.contextWindow !== undefined && !positiveInteger(model.contextWindow)) {
-      issues.push(`模型「${model.id || label}」的上下文窗口必须是正整数`)
+      issues.push(`模型「${model.id || order}」: 上下文长度需为正整数。`)
     }
     if (model.maxTokens !== undefined && !positiveInteger(model.maxTokens)) {
-      issues.push(`模型「${model.id || label}」的最大输出必须是正整数`)
+      issues.push(`模型「${model.id || order}」: 最大输出需为正整数。`)
     }
   }
   return issues
@@ -314,10 +314,10 @@ export function providerIssues(provider: AiProviderConfig): string[] {
 export function settingsIssues(settings: AiSettings): string[] {
   const issues: string[] = []
   const providers = Object.values(settings.providers)
-  if (!providers.length) issues.push('尚未配置任何模型提供商')
+  if (!providers.length) issues.push('还没有服务商。')
   for (const provider of providers) issues.push(...providerIssues(provider))
   if (settings.defaultModel && !selectionExists(settings, settings.defaultModel)) {
-    issues.push('默认模型指向已删除的服务商或模型，请重新选择')
+    issues.push('默认模型已失效，请重新选择。')
   }
   return issues
 }

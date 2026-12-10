@@ -20,16 +20,16 @@ export function trimBaseUrl(raw: string): string {
 /** 返回中文问题描述；null 表示地址可用。 */
 export function baseUrlIssue(raw: string): string | null {
   const value = trimBaseUrl(raw)
-  if (!value) return '尚未填写接口地址 Base URL'
+  if (!value) return '请填写接口地址。'
   let url: URL
   try {
     url = new URL(value)
   } catch {
-    return '接口地址格式无效，请填写完整地址，例如 https://api.deepseek.com/v1'
+    return '接口地址格式不正确。'
   }
   if (url.protocol === 'https:') return null
   if (url.protocol === 'http:' && isLoopbackHost(url.hostname)) return null
-  return '为保护 API 密钥，接口地址必须使用 https（本机 localhost 服务除外）'
+  return '接口地址需以 https 开头（本机服务除外）。'
 }
 
 /**

@@ -28,14 +28,14 @@ interface PreparedRequest {
 /** 请求前统一校验路由：把配置问题在发请求前变成可操作的中文提示。 */
 function prepare(route: AiRoute): PreparedRequest {
   const apiKey = sanitizeApiKey(route.apiKey)
-  if (!apiKey) throw new AiError('config', '尚未配置 API 密钥，请先在「设置」中为当前服务商填写密钥')
+  if (!apiKey) throw new AiError('config', '请先在设置中填写 API 密钥。')
   const issue = apiKeyIssue(apiKey)
   if (issue) throw new AiError('config', issue)
   const baseURL = trimBaseUrl(route.baseURL)
   const urlIssue = baseUrlIssue(baseURL)
   if (urlIssue) throw new AiError('config', urlIssue)
   const model = route.model.trim()
-  if (!model) throw new AiError('config', '尚未选择模型，请在「设置」中选择或添加模型')
+  if (!model) throw new AiError('config', '请先在设置中选择模型。')
   return { baseURL, apiKey, model, api: route.api }
 }
 
@@ -62,31 +62,23 @@ async function errorDetail(response: Response): Promise<string> {
 function httpError(status: number, detail: string, withImage: boolean): AiError {
   const suffix = detail ? `：${detail.slice(0, 160)}` : ''
   if (status === 401 || status === 403) {
-    return new AiError(
-      'auth',
-      `API 密钥无效或无权限（${status}），请在「设置」中检查密钥是否复制完整、是否已过期`,
-      status
-    )
+    return new AiError('auth', `API 密钥无效或无权限（${status}），请检查密钥。`, status)
   }
   if (status === 429) {
-    return new AiError('quota', '调用频率或额度受限（429），自动重试后仍失败，请稍后再试或检查账户额度', status)
+    return new AiError('quota', '调用频率或额度受限（429），请稍后再试。', status)
   }
   if (status === 404) {
-    return new AiError('config', `接口或模型不存在（404），请检查 Base URL 与模型名称是否正确${suffix}`, status)
+    return new AiError('config', `接口或模型不存在（404），请检查接口地址与模型 ID${suffix}`, status)
   }
   if (
     withImage &&
     (status === 400 || status === 415 || status === 422) &&
     /image|vision|multimodal|图片|识图|视觉/i.test(detail)
   ) {
-    return new AiError(
-      'model',
-      `当前模型不支持图片输入（${status}）。题目识别需要支持识图的模型，请在「设置」中更换（如 qwen-vl-max）${suffix}`,
-      status
-    )
+    return new AiError('model', `当前模型不支持图片（${status}），请更换识图模型${suffix}`, status)
   }
   if (status >= 500) {
-    return new AiError('server', `AI 服务暂时不可用（${status}），自动重试后仍失败，请稍后再试${suffix}`, status)
+    return new AiError('server', `AI 服务暂时不可用（${status}），请稍后再试${suffix}`, status)
   }
   return new AiError('server', `AI 接口返回 ${status}${suffix}`, status)
 }
@@ -118,10 +110,7 @@ export async function chat(route: AiRoute, messages: ChatMessage[], options: Cha
   const adapter = protocolOf(api)
   const withImage = usesVision(messages)
   if (withImage && !route.input.includes('image')) {
-    throw new AiError(
-      'model',
-      `模型「${model}」未声明支持图片输入，题目识别需要识图模型。请在「设置」中改用带「识图」标记的模型`
-    )
+    throw new AiError('model', `模型「${model}」不支持图片，请更换识图模型。`)
   }
   const timeoutMs = options.timeoutMs ?? 45000
   const body = JSON.stringify(
@@ -154,14 +143,14 @@ export async function chat(route: AiRoute, messages: ChatMessage[], options: Cha
       }
       const data = await response.json().catch(() => null)
       const content = adapter.extractText(data)
-      if (!content) throw new AiError('empty', 'AI 接口未返回内容，请重试或更换模型')
+      if (!content) throw new AiError('empty', 'AI 未返回内容，请重试。')
       return content
     } catch (error) {
       if (error instanceof AiError) throw error
       if ((error as Error).name === 'AbortError') {
         throw new AiError(
           'timeout',
-          `AI 接口响应超时（${Math.round(timeoutMs / 1000)} 秒），请稍后重试；识别大图时可能需要更长时间`,
+          `AI 响应超时（${Math.round(timeoutMs / 1000)} 秒），请稍后重试。`,
           undefined,
           error
         )
@@ -171,17 +160,14 @@ export async function chat(route: AiRoute, messages: ChatMessage[], options: Cha
         await sleep(RETRY_DELAYS_MS[attempt - 1])
         continue
       }
-      throw new AiError(
-        'network',
-        '无法连接 AI 接口：请检查网络是否可用、Base URL 是否正确（桌面版不受浏览器跨域限制）',
-        undefined,
+      throw new AiError('network', '无法连接 AI 服务，请检查网络与接口地址。', undefined,
         error
       )
     } finally {
       clearTimeout(timer)
     }
   }
-  throw new AiError('network', '无法连接 AI 接口，请稍后重试')
+  throw new AiError('network', '无法连接 AI 服务，请稍后重试。')
 }
 
 /**
@@ -212,22 +198,22 @@ export async function fetchEndpointModels(draft: AiEndpointDraft): Promise<AiMod
     if (!response.ok) {
       const error = httpError(response.status, await errorDetail(response), false)
       if (error.status === 404) {
-        throw new AiError('config', '该服务商没有提供 /models 接口，请手动添加模型 ID（效果相同）', 404)
+        throw new AiError('config', '该服务商不支持获取模型列表，请手动添加模型 ID。', 404)
       }
       throw error
     }
     const data = await response.json().catch(() => null)
     const models = adapter.readListing(data)
     if (!models.length) {
-      throw new AiError('empty', '接口没有返回任何模型，请手动填写模型 ID')
+      throw new AiError('empty', '服务商未返回模型，请手动添加模型 ID。')
     }
     return models
   } catch (error) {
     if (error instanceof AiError) throw error
     if ((error as Error).name === 'AbortError') {
-      throw new AiError('timeout', '获取模型列表超时（15 秒），请检查网络后重试', undefined, error)
+      throw new AiError('timeout', '获取模型列表超时，请重试。', undefined, error)
     }
-    throw new AiError('network', '无法连接 AI 接口，获取模型列表失败：请检查网络与 Base URL', undefined, error)
+    throw new AiError('network', '无法获取模型列表，请检查网络与接口地址。', undefined, error)
   } finally {
     clearTimeout(timer)
   }

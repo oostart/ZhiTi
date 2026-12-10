@@ -70,7 +70,7 @@ describe('sanitizeApiKey / apiKeyIssue', () => {
   it('合法 ASCII 密钥通过，中文/全角给出中文提示，空密钥提示未填写', () => {
     expect(apiKeyIssue('sk-abc_123')).toBeNull()
     expect(apiKeyIssue('sk-密钥')).toContain('非法字符')
-    expect(apiKeyIssue('')).toContain('尚未填写')
+    expect(apiKeyIssue('')).toContain('请填写')
   })
 })
 
@@ -185,13 +185,13 @@ describe('providerIssues 校验', () => {
     expect(providerIssues(providerFromCatalog('deepseek')).join('\n')).toContain('至少添加一个模型')
   })
 
-  it('拒绝非法 Provider ID、空地址与重复模型', () => {
+  it('拒绝非法服务商代号、空地址与重复模型', () => {
     const provider = sampleProvider()
     provider.id = 'Bad ID'
     provider.baseURL = 'ftp://example.com'
     provider.models.push({ ...provider.models[0] })
     const issues = providerIssues(provider).join('\n')
-    expect(issues).toContain('Provider ID')
+    expect(issues).toContain('服务商代号')
     expect(issues).toContain('https')
     expect(issues).toContain('重复')
   })
@@ -201,7 +201,7 @@ describe('providerIssues 校验', () => {
     provider.models = []
     expect(providerIssues(provider).join('\n')).toContain('至少添加一个模型')
     provider.models = [{ id: 'm', name: 'm', input: ['text'], contextWindow: 0 }]
-    expect(providerIssues(provider).join('\n')).toContain('上下文窗口')
+    expect(providerIssues(provider).join('\n')).toContain('上下文长度')
   })
 })
 

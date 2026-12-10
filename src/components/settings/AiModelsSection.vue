@@ -47,9 +47,9 @@ function credentialState(provider: AiProviderConfig): AiCredentialState {
 }
 
 const storageText = computed(() => {
-  if (security.keyStorage === 'keyring') return '已保存到系统凭据管理器'
-  if (security.keyStorage === 'plain') return '凭据管理器不可用，当前以本地明文兜底'
-  if (security.keyStorage === 'none') return '尚未保存任何密钥'
+  if (security.keyStorage === 'keyring') return '已加密保存在本机'
+  if (security.keyStorage === 'plain') return '未加密保存在本机'
+  if (security.keyStorage === 'none') return '未保存密钥'
   return '读取中…'
 })
 
@@ -117,7 +117,7 @@ async function confirmDelete(): Promise<void> {
   try {
     await removeAiProvider(provider.id)
     deleting.value = null
-    toast(`已删除「${provider.displayName}」及其密钥引用`, 'success', 3600)
+    toast(`已删除「${provider.displayName}」`, 'success', 3600)
   } catch (error) {
     toast('删除失败：' + ((error as Error).message || '未知错误'), 'error', 5200)
   } finally {
@@ -128,17 +128,13 @@ async function confirmDelete(): Promise<void> {
 
 <template>
   <div class="models-section">
-    <div class="hint section-intro">
-      用于「答案生成」「知识点推荐」「题目理解」与题目图片的结构化识别。模型接入采用 OpenAI
-      兼容协议：可以同时配置多个服务商，每个服务商可有多本模型，按需切换默认模型。密钥优先保存在系统凭据管理器（Windows
-      凭据管理器 / macOS 钥匙串），设置中只保留凭据引用。
-    </div>
+    <div class="hint section-intro">用于答案生成、知识点推荐、题目理解与图片识别。密钥仅保存在本机。</div>
 
     <div class="default-row">
       <div class="field" style="flex: 1; min-width: 240px">
         <label class="label">默认模型</label>
         <select v-model="selectedValue" class="select" :disabled="!options.length">
-          <option value="" disabled>{{ options.length ? '选择模型' : '请先添加模型提供商' }}</option>
+          <option value="" disabled>{{ options.length ? '选择模型' : '请先添加服务商' }}</option>
           <option
             v-for="option in options"
             :key="`${option.provider}::${option.model}`"
@@ -147,7 +143,7 @@ async function confirmDelete(): Promise<void> {
             {{ option.providerName }} · {{ option.modelName }}{{ option.vision ? '（识图）' : '' }}
           </option>
         </select>
-        <div class="hint" style="margin-top: 4px">新任务使用该模型。题目与答案识别需要带「识图」标记的模型。</div>
+        <div class="hint" style="margin-top: 4px">新任务使用；识别题目需带「识图」标记。</div>
       </div>
       <div class="field" style="width: 210px">
         <label class="label">温度 · {{ temperature.toFixed(2) }}</label>
@@ -160,17 +156,13 @@ async function confirmDelete(): Promise<void> {
           class="temperature"
           @change="commitTemperature"
         />
-        <div class="hint" style="margin-top: 2px">越低越稳定；识别与批改建议 0.2 左右。</div>
+        <div class="hint" style="margin-top: 2px">越低越稳定，建议 0.2。</div>
       </div>
     </div>
 
     <div v-if="selectedLacksVision" class="vision-warning">
       <CircleAlert :size="14" />
-      <span>
-        当前默认模型「{{
-          selected?.model.name
-        }}」没有勾选「图片」输入，题目识别会失败；请改用带识图标记的模型，或在模型「选项」中确认该模型支持图片。
-      </span>
+      <span>当前模型不支持图片，题目识别会失败。</span>
       <button v-if="visionAlternative" class="btn btn-sm vision-switch" @click="useVisionModel">
         改用 {{ visionAlternative.model.id }}
       </button>
@@ -204,9 +196,7 @@ async function confirmDelete(): Promise<void> {
         </div>
       </div>
 
-      <div v-if="!providers.length" class="provider-empty">
-        还没有配置任何模型提供商。添加一个服务商并填写密钥后即可使用 AI 功能。
-      </div>
+      <div v-if="!providers.length" class="provider-empty">还没有服务商。</div>
     </div>
 
     <div class="provider-footer">
@@ -214,7 +204,7 @@ async function confirmDelete(): Promise<void> {
       <span class="hint">{{ providers.length }} 个提供商 · {{ configuredCount }} 个已配置密钥</span>
     </div>
 
-    <div class="hint storage-line">密钥状态：{{ storageText }}。删除服务商会同时删除它的密钥引用。</div>
+    <div class="hint storage-line">密钥状态：{{ storageText }}</div>
 
     <AiProviderEditor
       v-if="editor"
@@ -227,10 +217,9 @@ async function confirmDelete(): Promise<void> {
     />
 
     <AppModal v-if="deleting" title="删除模型提供商？" :z-index="1100" @close="deleting = null">
-      <template #description>删除后，使用该服务商的默认模型会退回其他可用模型。</template>
+      <template #description>默认模型会退回其他可用模型。</template>
       <div class="hint" style="line-height: 1.8">
-        将删除「{{ deleting.displayName }}」（<span class="mono">{{ deleting.id }}</span
-        >）及其 {{ deleting.models.length }} 个模型配置和已保存的密钥引用。此操作不可撤销。
+        将删除「{{ deleting.displayName }}」及其 {{ deleting.models.length }} 个模型和密钥，不可恢复。
       </div>
       <template #actions>
         <button class="btn" :disabled="removing" @click="deleting = null">取消</button>

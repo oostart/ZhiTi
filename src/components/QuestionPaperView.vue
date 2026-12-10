@@ -548,9 +548,7 @@ onMounted(() =>
           :z-index="1060"
           @close="pendingImage = ''"
         >
-          <template #description>
-            当前参考答案文字会被清空并替换为该图片，之后仍可点「AI 识别答案」转回文字。
-          </template>
+          <template #description>参考答案文字将被该图片替换，可点「AI 识别答案」转回文字。</template>
           <div class="paper-answer-preview">
             <img :src="pendingImage" alt="待替换的答案图片" />
           </div>

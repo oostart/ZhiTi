@@ -8,8 +8,7 @@ import { MonitorX } from 'lucide-vue-next'
       <div class="unsupported-icon"><MonitorX :size="28" /></div>
       <h1>请在桌面端运行知题</h1>
       <p>知题的题库、原始试卷与 AI 设置都保存在本机，需要通过桌面端访问本地文件。</p>
-      <pre>npm run tauri dev</pre>
-      <p class="hint">普通的 <code>npm run dev</code> 只启动前端开发服务器，不能单独在浏览器中使用。</p>
+      <p class="hint">请从电脑上的知题桌面版启动。</p>
     </div>
   </div>
 </template>

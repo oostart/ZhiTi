@@ -79,7 +79,7 @@ function readOpenAIListing(data: unknown): AiModel[] {
   } else {
     throw new AiError(
       'server',
-      '接口返回的模型列表既没有 data 数组也没有 models 对象，无法识别；请手动填写模型 ID（效果相同）'
+      '模型列表格式无法识别，请手动添加模型 ID。'
     )
   }
 
@@ -130,7 +130,7 @@ function extractOpenAIText(data: unknown): string {
 
 const openAIChatCompletions: AiProtocolAdapter = {
   id: 'openai-completions',
-  label: 'OpenAI Chat Completions',
+  label: 'OpenAI 兼容',
   chatUrl: (baseURL) => `${baseURL}/chat/completions`,
   modelsUrl: (baseURL) => `${baseURL}/models`,
   headers: (apiKey) => ({
@@ -156,7 +156,7 @@ export const PROTOCOLS: Record<AiProtocol, AiProtocolAdapter> = {
 export function protocolOf(api: AiProtocol): AiProtocolAdapter {
   const adapter = PROTOCOLS[api]
   if (!adapter) {
-    throw new AiError('config', `当前版本不支持「${String(api)}」协议，请在设置中改用 OpenAI 兼容接口`)
+    throw new AiError('config', `不支持该接口类型，请改用 OpenAI 兼容接口。`)
   }
   return adapter
 }

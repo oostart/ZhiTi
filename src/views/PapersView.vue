@@ -81,7 +81,7 @@ async function saveEdit(): Promise<void> {
   }
   if (editSubjectMissing.value) {
     editSubjectTouched.value = true
-    toast('请填写学科，题目编号会以「学科 + 序号」展示', 'warning')
+    toast('请填写学科', 'warning')
     return
   }
   savingEdit.value = true
@@ -159,7 +159,7 @@ onMounted(() => {
         <span class="stat-chip"
           >知识点 <strong>{{ totalKnowledge }}</strong></span
         >
-        <span class="hint" style="margin-left: auto">导入 PDF / Word 试卷后，从切割工作台框选题目。</span>
+        <span class="hint" style="margin-left: auto">导入试卷后到切割工作台框选题目。</span>
       </div>
 
       <div v-if="!papers.length" class="empty papers-empty">
@@ -222,7 +222,7 @@ onMounted(() => {
     <ImportDialog :open="importOpen" @update:open="onImportVisibility" @imported="onImported" />
 
     <AppModal v-if="editingPaper" title="编辑试卷信息" :width="560" @close="editingPaper = null">
-      <template #description>修改后题目编号会按新学科重新展示。</template>
+      <template #description>题目编号会按新学科重新展示。</template>
       <div class="field">
         <label class="label">试卷标题</label>
         <input v-model="editForm.title" class="input" />
@@ -253,7 +253,7 @@ onMounted(() => {
     </AppModal>
 
     <AppModal v-if="pendingDelete" title="删除这份试卷？" @close="pendingDelete = null">
-      <template #description>关联的题目、原始文件与图片会一并删除，无法恢复。</template>
+      <template #description>关联题目与文件会一并删除，不可恢复。</template>
       <div class="hint">
         即将删除：<strong>{{ pendingDelete.title }}</strong
         >（{{ questionCount(pendingDelete.id) }} 道题目）

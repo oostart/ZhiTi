@@ -53,7 +53,7 @@ async function runBatch(ids: number[], options: BatchRecognitionOptions, runId: 
     // 任务开始时快照模型路由：中途改设置不影响本次批量（与 DSH 会话固定模型的语义一致）
     const route = aiRoute()
     if (!route) {
-      toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
+      toast('请先在「设置」里添加服务商并填写密钥', 'warning', 5200)
       return
     }
     for (let i = 0; i < ids.length; i += 1) {

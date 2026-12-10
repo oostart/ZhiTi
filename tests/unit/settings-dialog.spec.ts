@@ -64,7 +64,7 @@ describe('设置弹窗分区导航', () => {
     expect(wrapper.findAll('.nav-cell')[0].classes()).toContain('active')
     expect(wrapper.text()).toContain('默认模型')
     expect(wrapper.text()).toContain('添加模型提供商')
-    expect(wrapper.text()).toContain('还没有配置任何模型提供商')
+    expect(wrapper.text()).toContain('还没有服务商')
   })
 
   it('切换到本地数据分区', async () => {

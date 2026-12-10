@@ -432,7 +432,7 @@ async function runAi(kind: 'knowledge' | 'analysis') {
   try {
     const route = aiRoute()
     if (!route) {
-      toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
+      toast('请先在「设置」里添加服务商并填写密钥', 'warning', 5200)
       return
     }
     if (kind === 'knowledge') {
@@ -445,7 +445,7 @@ async function runAi(kind: 'knowledge' | 'analysis') {
         await addKnowledgePoint(name, subject)
       }
       if (draft.value?.id !== questionId) {
-        toast('已切换题目，本次 AI 知识点未写入当前题目', 'warning')
+        toast('题目已切换，本次结果未写入', 'warning')
         return
       }
       for (const name of result) {
@@ -461,12 +461,12 @@ async function runAi(kind: 'knowledge' | 'analysis') {
         answer: draft.value.answer
       })
       if (draft.value?.id !== questionId) {
-        toast('已切换题目，本次 AI 题目理解未写入当前题目', 'warning')
+        toast('题目已切换，本次结果未写入', 'warning')
         return
       }
       draft.value.analysis = result
       dirty.value = true
-      toast('AI 已生成题目理解，请核对后保存', 'success')
+      toast('已生成题目理解，请核对后保存', 'success')
     }
   } catch (error) {
     toast((error as Error).message || 'AI 调用失败', 'error', 5200)
@@ -478,7 +478,7 @@ async function runAi(kind: 'knowledge' | 'analysis') {
 /** 题目文档「AI 识别答案」与切割页「添加答案」共用的识别流程，保证两条入口结果一致 */
 async function recognizeAnswer(imageDataUrl: string) {
   const route = aiRoute()
-  if (!route) throw new Error('请先在「设置」中添加模型提供商并填写 API 密钥')
+  if (!route) throw new Error('请先在「设置」里添加服务商并填写密钥')
   return await recognizeAnswerLayout(route, imageDataUrl)
 }
 
@@ -489,7 +489,7 @@ async function recognizeAnswerFromImage(imageDataUrl: string) {
   try {
     const result = await recognizeAnswer(imageDataUrl)
     if (draft.value?.id !== questionId) {
-      toast('已切换题目，本次答案识别结果未写入当前题目', 'warning')
+      toast('题目已切换，本次结果未写入', 'warning')
       return
     }
     const replaced = !!draft.value.answer.trim() || !!draft.value.answerBlocks?.length
@@ -557,7 +557,7 @@ function startAnswerFill() {
   }
   answerPickError.value = ''
   if (!aiRoute()) {
-    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
+    toast('请先在「设置」里添加服务商并填写密钥', 'warning', 5200)
     return
   }
   if (target.answer.trim()) {
@@ -591,7 +591,7 @@ async function runAnswerFill(target: QuestionSummary, pending: PendingAnswer) {
       answerPickStep.value = '步骤 1/2 · 正在识别原图生成题目文档…'
       const layoutImage = await buildLayoutImage(question)
       const route = aiRoute()
-      if (!route) throw new Error('请先在「设置」中添加模型提供商并填写 API 密钥')
+      if (!route) throw new Error('请先在「设置」里添加服务商并填写密钥')
       const layout = await recognizeQuestionLayout(route, layoutImage)
       await updateQuestion(question.id, { content: layout.content, text: layout.text })
       question = (await ensureQuestion(target.id)) ?? question
@@ -743,7 +743,7 @@ async function runLayout() {
   if (!draft.value) return
   const route = aiRoute()
   if (!route) {
-    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
+    toast('请先在「设置」里添加服务商并填写密钥', 'warning', 5200)
     return
   }
   const question = draft.value
@@ -751,7 +751,7 @@ async function runLayout() {
   layoutStatus.value = '正在准备高清题目图…'
   try {
     const recognitionImage = await buildLayoutImage(question)
-    layoutStatus.value = '正在请求视觉模型识别…'
+    layoutStatus.value = '正在用 AI 识别题目…'
     const result = await recognizeQuestionLayout(route, recognitionImage)
     if (!draft.value || draft.value.id !== question.id) return
     draft.value.content = result.content
@@ -778,7 +778,7 @@ function startBatchLayout() {
     return
   }
   if (!aiRoute()) {
-    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
+    toast('请先在「设置」里添加服务商并填写密钥', 'warning', 5200)
     return
   }
   if (!unrecognizedQuestions.value.length) {
@@ -1167,9 +1167,8 @@ onBeforeUnmount(() => {
           </div>
           <div v-else class="content-empty" @click="openPaper">
             <div style="font-size: 13px; font-weight: 600">还没有题目文档内容</div>
-            <div class="hint">打开文档后点「AI识别」生成，也可以直接在文档中编辑。</div>
+            <div class="hint">点「AI 识别」生成，也可直接编辑。</div>
           </div>
-          <div class="hint" style="margin-top: 6px">AI 识别、校对与参考答案都在题目文档中完成。</div>
         </div>
 
         <div class="inspector-attrs">
@@ -1218,9 +1217,7 @@ onBeforeUnmount(() => {
 
     <AppModal v-if="pendingBatch" title="一键识别未识别的题目？" @close="pendingBatch = false">
       <template #description>
-        将对当前筛选结果中
-        {{ unrecognizedQuestions.length }}
-        道未识别题目逐题调用视觉模型生成题目文档，已识别的题目会自动跳过，可随时停止。
+        将对 {{ unrecognizedQuestions.length }} 道未识别题目逐题用 AI 生成题目文档，可随时停止。
       </template>
       <div class="batch-options">
         <label class="batch-option">

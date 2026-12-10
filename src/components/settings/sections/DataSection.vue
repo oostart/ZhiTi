@@ -61,8 +61,8 @@ async function cleanMedia(): Promise<void> {
     const result = await repository.mediaGc()
     toast(
       result.removed
-        ? `已清理 ${result.removed} 张无引用图片，释放 ${formatBytes(result.bytes)}`
-        : '没有需要清理的无引用图片',
+        ? `已清理 ${result.removed} 张图片，释放 ${formatBytes(result.bytes)}`
+        : '没有需要清理的图片',
       'success',
       3600
     )
@@ -109,7 +109,7 @@ async function clearAllData() {
   await reloadStore()
   confirmClear.value = false
   await loadStorageInfo()
-  toast('题库数据已清空，模型设置已保留', 'success', 3000)
+  toast('题库已清空，模型设置保留', 'success', 3000)
   emit('cleared')
 }
 
@@ -138,7 +138,7 @@ onMounted(() => {
       数据库 {{ formatBytes(dbInfo.size.db) }} · 图片 {{ formatBytes(dbInfo.size.media) }} · 原始试卷
       {{ formatBytes(dbInfo.size.files) }}
     </div>
-    <p class="hint">所有数据保存在本地文件夹中，不上传云端。备份或迁移时直接复制该目录即可。</p>
+    <p class="hint">数据仅保存在本机，备份直接复制该文件夹。</p>
 
     <div class="row">
       <div class="row-main">
@@ -155,7 +155,7 @@ onMounted(() => {
     <div class="row">
       <div class="row-main">
         <div class="row-title">备份与清理</div>
-        <div class="hint">导出整个数据目录的备份，或清理不再被引用的图片</div>
+        <div class="hint">导出备份，或清理不再使用的图片</div>
       </div>
       <div class="row-actions">
         <button class="btn btn-sm" :disabled="backingUp" @click="backupAll">
@@ -186,11 +186,11 @@ onMounted(() => {
     </div>
 
     <AppModal v-if="pendingDir" title="更改数据存放位置？" :z-index="1100" @close="pendingDir = ''">
-      <template #description>切换后会重新加载该目录中的题库数据。</template>
+      <template #description>切换后重新加载新文件夹中的数据。</template>
       <div class="hint" style="line-height: 1.8">
-        新目录：<strong style="word-break: break-all">{{ pendingDir }}</strong
+        新文件夹：<strong style="word-break: break-all">{{ pendingDir }}</strong
         ><br />
-        若新目录为空，当前题库与设置会复制过去；若已有知题数据，则切换并加载该目录，原目录数据保留。
+        新文件夹为空则复制当前数据；已有数据则直接加载，原数据保留。
       </div>
       <template #actions>
         <button class="btn" :disabled="applyingDir" @click="pendingDir = ''">取消</button>
@@ -202,10 +202,10 @@ onMounted(() => {
     </AppModal>
 
     <AppModal v-if="confirmClear" title="清空全部题库数据？" :z-index="1100" @close="confirmClear = false">
-      <template #description>此操作不可撤销，请确认已备份需要的题目和知识点。</template>
+      <template #description>此操作不可撤销。</template>
       <div class="hint">
         将删除 {{ state.papers.length }} 份试卷、{{ state.questions.length }} 道题目、{{ state.knowledge.length }}
-        个知识点及原始试卷文件缓存，模型设置会保留。
+        个知识点，模型设置保留。
       </div>
       <template #actions>
         <button class="btn" @click="confirmClear = false">取消</button>

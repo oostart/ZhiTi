@@ -303,7 +303,7 @@ async function runExport(list: QuestionSummary[]) {
 async function generateContent(question: QuestionSummary, fromBatch = false): Promise<void> {
   const route = aiRoute()
   if (!route) {
-    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
+    toast('请先在「设置」里添加服务商并填写密钥', 'warning', 5200)
     return
   }
   // 与后台批量识别互斥，避免两条 AI 流水线同时处理同一题（重复扣费且互相覆盖）
@@ -330,7 +330,7 @@ async function generateContent(question: QuestionSummary, fromBatch = false): Pr
 
 async function generateAllContent() {
   if (!aiRoute()) {
-    toast('请先在「设置」中添加模型提供商并填写 API 密钥', 'warning', 5200)
+    toast('请先在「设置」里添加服务商并填写密钥', 'warning', 5200)
     return
   }
   if (batchLayout.running) {
@@ -438,7 +438,7 @@ async function exportWithAvailableContent() {
 
         <template v-else>
           <div class="selected-head">
-            <div class="hint">拖动左侧手柄可调整题目顺序，导出时按此顺序编号。</div>
+            <div class="hint">拖动左侧手柄调整顺序。</div>
             <div class="hint">共 {{ selectedQuestions.length }} 题</div>
           </div>
           <div class="selected-list">
@@ -599,32 +599,30 @@ async function exportWithAvailableContent() {
       <div v-if="exporting" class="hint" style="text-align: center; margin-top: 8px">{{ exportingLabel }}</div>
 
       <div v-if="format !== 'zip' && missingContentQuestions.length" class="export-warning">
-        <AlertTriangle :size="13" /> {{ missingContentQuestions.length }} 道题尚未生成题目文档，导出前需生成或跳过。
+        <AlertTriangle :size="13" /> {{ missingContentQuestions.length }} 道题未生成题目文档。
       </div>
 
       <div v-if="!fontAvailable" class="export-warning">
-        <AlertTriangle :size="13" /> 未检测到宋体，导出版式可能与题目文档预览不同。
+        <AlertTriangle :size="13" /> 未检测到宋体，版式可能与预览不同。
       </div>
 
       <div v-if="selectedQuestions.length > 100" class="export-warning">
-        <AlertTriangle :size="13" /> 题目超过 100 道，导出与排版可能需要较长时间。
+        <AlertTriangle :size="13" /> 题目超过 100 道，导出可能较慢。
       </div>
 
       <div class="hint" style="margin-top: 12px; line-height: 1.7">
-        导出说明：PDF / Word / PPT 按「题目文档」的结构化内容重新排版，ZIP 仍导出题目原图。PDF / PPT
-        为高清排版图，文字不可选中。点击导出会弹出保存位置选择窗口。
+        PDF / Word / PPT 按题目文档重新排版；ZIP 导出题目原图。PDF / PPT 文字不可选中。
       </div>
     </aside>
   </div>
 
   <AppModal v-if="preflightOpen" title="导出前检查" :width="720" @close="preflightOpen = false">
     <template #description>
-      已选 {{ selectedQuestions.length }} 道题。PDF / Word / PPT
-      需要题目文档；缺少内容时可在下方生成，或跳过这些题继续导出。
+      已选 {{ selectedQuestions.length }} 道题。缺少题目文档的题可在下方生成，或跳过继续导出。
     </template>
 
     <div v-if="!fontAvailable" class="export-warning">
-      <AlertTriangle :size="13" /> 未检测到宋体，导出版式可能与题目文档预览不同。
+      <AlertTriangle :size="13" /> 未检测到宋体，版式可能与预览不同。
     </div>
 
     <section v-if="contentRequired" class="preflight-section">

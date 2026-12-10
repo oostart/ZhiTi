@@ -13,9 +13,9 @@ export function sanitizeApiKey(raw: string): string {
 
 /** 密钥合法性检查；返回 null 表示可用。 */
 export function apiKeyIssue(key: string): string | null {
-  if (!key) return '尚未填写 API 密钥'
+  if (!key) return '请填写 API 密钥。'
   if (/[^!-~]/.test(key)) {
-    return 'API 密钥包含中文、全角符号等非法字符，请回到服务商控制台重新复制密钥（注意不要混入说明文字）'
+    return 'API 密钥含非法字符，请重新复制。'
   }
   return null
 }

@@ -132,7 +132,7 @@ async function doImport(): Promise<void> {
 
 <template>
   <AppModal v-if="open" title="导入试卷" :width="720" :z-index="1050" @close="close">
-    <template #description>支持 PDF 与 Word（.docx），解析完成后填写试卷信息。</template>
+    <template #description>支持 PDF 与 Word（.docx）。</template>
 
     <div
       class="dropzone import-dropzone"
@@ -152,7 +152,7 @@ async function doImport(): Promise<void> {
       <template v-if="!selectedFile">
         <div class="drop-icon"><UploadCloud :size="24" /></div>
         <div class="drop-title">拖拽 PDF / Word 到此处，或点击选择文件</div>
-        <div class="hint">最大 120 MB · 文件仅保存在本机 · 可随时回来继续切割</div>
+        <div class="hint">最大 120 MB，仅保存在本机</div>
       </template>
       <template v-else>
         <div
@@ -189,9 +189,7 @@ async function doImport(): Promise<void> {
           placeholder="例如：数学"
           @blur="subjectTouched = true"
         />
-        <div v-if="subjectMissing && subjectTouched" class="field-error">
-          请填写学科，用于生成「物理1」这样的题目编号
-        </div>
+        <div v-if="subjectMissing && subjectTouched" class="field-error">请填写学科</div>
         <div v-else class="hint" style="margin-top: 4px">必填，将作为题目编号前缀</div>
       </div>
       <div class="field">

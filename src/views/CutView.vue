@@ -288,7 +288,7 @@ async function createFromPending() {
     const count = state.questions.filter((q) => q.paper_id === created.paper_id).length
     const regionCount = created.regions.length
     const label = questionTag(subject, count)
-    if (!created.text.trim()) toast('已生成题目。该页可能是扫描件，文本层为空，可在题库中生成题目文档', 'warning', 4200)
+    if (!created.text.trim()) toast('已生成题目，该页无文字层，可在题库中生成题目文档', 'warning', 4200)
     else if (regionCount > 1) toast(`已生成「${label}」，含 ${regionCount} 个区域`, 'success')
     else toast(`已生成「${label}」`, 'success')
   } catch (error) {
@@ -334,7 +334,7 @@ function pickAnswerTarget() {
   }
   const paperId = ui.activePaperId
   if (pendingBoxes.value.length > 1) {
-    toast('「添加答案」一次只处理一个答案区域，请只保留 1 个框选；多区域请用「创建题目」', 'warning', 3600)
+    toast('「添加答案」只支持一个区域', 'warning', 3600)
     return
   }
   if (pendingBoxes.value.length === 1) {
@@ -640,18 +640,10 @@ onBeforeUnmount(() => {
           <button class="btn btn-ghost btn-sm" :disabled="!pendingBoxes.length" @click="clearPending">清空</button>
         </div>
         <div class="hint" style="margin-top: 8px">
-          <template v-if="pendingBoxes.length > 1">
-            「添加答案」仅支持一框一题，请只保留 1 个区域；多区域请用「创建题目」。
-          </template>
-          <template v-else-if="pendingBoxes.length === 1">
-            「添加答案」会暂存该区域并跳转题库，在题库中点击目标题目即可识别写入答案。
-          </template>
-          <template v-else-if="paperPendingAnswers.length">
-            「清空」只清当前框选；已暂存的答案框会保留在画布上，点「添加答案」可带当前答案框回题库更换目标题目。
-          </template>
-          <template v-else>
-            先框选区域：「创建题目」新建一题，「添加答案」暂存单个答案区域后到题库中选择目标题目。
-          </template>
+          <template v-if="pendingBoxes.length > 1">「添加答案」只支持一框一题。</template>
+          <template v-else-if="pendingBoxes.length === 1">「添加答案」会暂存该区域并跳转题库。</template>
+          <template v-else-if="paperPendingAnswers.length">已暂存的答案框保留在画布上。</template>
+          <template v-else>框选区域后创建题目或添加答案。</template>
         </div>
       </div>
 
@@ -677,9 +669,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <div class="hint" style="margin-top: 6px">
-          答案框在题库完成识别写入或点「取消」后才会移除；移除/完成后其余编号自动重排。
-        </div>
+        <div class="hint" style="margin-top: 6px">识别写入或取消后移除，编号自动重排。</div>
       </div>
 
       <div class="panel-section" style="flex: 1">
@@ -689,7 +679,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="!paperQuestions.length" class="hint" style="padding: 18px 0; text-align: center">
-          当前试卷还没有题目。<br />用框选开始切割吧。
+          还没有题目，用框选开始切割。
         </div>
 
         <div v-else class="question-list">
@@ -729,10 +719,9 @@ onBeforeUnmount(() => {
           <Layers :size="13" /> 跨页 / 多图题目
         </div>
         <div class="hint">
-          1. 框选可连续多次，跨页时翻页继续框选；<br />
-          2. 选好后点「创建题目」，所有区域按页码顺序纵向拼接成一题；<br />
-          3.
-          只框选答案区域时，点「添加答案」会暂存该区域并跳转题库，在题库中点选目标题目即可识别写入答案；答案框以虚线「物理1答案」的形式保留在画布上，写入完成或取消后才移除。
+          1. 可连续框选，跨页时翻页继续。<br />
+          2. 点「创建题目」，区域按页码拼接成一题。<br />
+          3. 只框选答案时点「添加答案」，到题库选择目标题目。
         </div>
       </div>
     </aside>

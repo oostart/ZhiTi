@@ -57,7 +57,7 @@ export interface Repository {
 
 function assertDesktop(): void {
   if (!isTauri()) {
-    throw new Error('请使用桌面端运行知题：npm run tauri dev')
+    throw new Error('请从电脑上的知题桌面版启动')
   }
 }
 

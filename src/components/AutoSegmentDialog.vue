@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ScanSearch, Sparkles } from 'lucide-vue-next'
 import AppModal from './AppModal.vue'
-import { state, ui } from '../store'
+import { ui } from '../store'
 import { AUTO_SEGMENT_ENABLED } from '../services/autoSegment'
 
 const router = useRouter()
-const paper = computed(() => state.papers.find((item) => item.id === ui.autoSegmentPaperId) ?? null)
 
 function close(): void {
   ui.autoSegmentPaperId = null
@@ -24,33 +22,33 @@ function startManual(): void {
 
 <template>
   <AppModal v-if="ui.autoSegmentPaperId != null" title="自动切题（即将上线）" :width="620" :z-index="1070" @close="close">
-    <template #description> 为「{{ paper?.title || '当前试卷' }}」自动识别题目边界，预览确认后批量写入题库。 </template>
+    <template #description>自动识别题目边界，确认后写入题库。</template>
 
     <div class="auto-list">
       <div class="auto-row">
         <ScanSearch :size="16" />
         <div>
-          <strong>逐页识别题目边界</strong>
-          <p>视觉模型按页返回每道题的区域，跨页题与参考答案区会被自动标记。</p>
+          <strong>逐页识别题目位置</strong>
+          <p>AI 逐页识别每道题的位置。</p>
         </div>
       </div>
       <div class="auto-row">
         <Sparkles :size="16" />
         <div>
           <strong>先预览，再入库</strong>
-          <p>识别结果先在原卷上展示，可勾选、微调后一次写入；手动切割的题目不受影响。</p>
+          <p>可勾选、微调后一次写入。</p>
         </div>
       </div>
       <div class="auto-row">
         <div class="auto-dot" />
         <div>
-          <strong>需要视觉模型</strong>
-          <p>按页调用，可能产生较多 API 消耗；请先在设置中配置支持识图的模型。</p>
+          <strong>需要支持识图的模型</strong>
+          <p>逐页识别可能产生较多费用。</p>
         </div>
       </div>
     </div>
 
-    <div class="auto-note">该功能正在开发中。本轮先保留入口，后续接入自动识别引擎后会在这里提供「开始识别」。</div>
+    <div class="auto-note">功能开发中。</div>
 
     <template #actions>
       <button class="btn" @click="close">取消</button>
