@@ -9,7 +9,6 @@ import {
   HelpCircle,
   Loader2,
   Plus,
-  ScanSearch,
   Scissors,
   Sparkles,
   Trash2,
@@ -27,7 +26,6 @@ import {
   ui
 } from '../store'
 import { toast } from '../composables/toast'
-import { guessQuestionType } from '../utils/questionType'
 import { isTypingTarget } from '../utils/dom'
 import { answerTag, questionTag } from '../utils/label'
 import { enqueueQuestionRecognition } from '../utils/batchRecognition'
@@ -383,8 +381,8 @@ async function saveRegions(regions: Region[]): Promise<Question | null> {
     image,
     regions,
     text,
-    question_type: guessQuestionType(text),
-    difficulty: 2
+    question_type: '其他',
+    difficulty: 1
   })
 }
 
@@ -571,15 +569,6 @@ onBeforeUnmount(() => {
 
         <div class="toolbar-spacer" />
 
-        <button
-          class="btn btn-sm"
-          :disabled="!ui.activePaperId"
-          title="自动识别题目边界（开发中）"
-          @click="ui.autoSegmentPaperId = ui.activePaperId"
-        >
-          <ScanSearch :size="13" /> 自动切题
-          <span class="soon-badge">即将上线</span>
-        </button>
         <button class="btn btn-ghost btn-icon" title="快捷键与操作说明（?）" @click="ui.helpOpen = true">
           <HelpCircle :size="15" />
         </button>
@@ -927,15 +916,6 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   color: var(--accent);
-}
-.soon-badge {
-  margin-left: 4px;
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 9.5px;
-  font-weight: 500;
 }
 .cut-action-bar {
   position: absolute;

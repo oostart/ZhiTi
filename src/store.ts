@@ -57,8 +57,6 @@ export interface UiState {
   helpOpen: boolean
   /** 设置弹窗开关（设置不再是独立路由页面） */
   settingsOpen: boolean
-  /** 自动切题弹窗当前针对的试卷；null 表示关闭 */
-  autoSegmentPaperId: number | null
 }
 
 const defaultSettings: AppSettings = { ai: normalizeAiSettings(undefined) }
@@ -99,8 +97,7 @@ export const ui = reactive<UiState>({
   activePendingAnswerId: null,
   paletteOpen: false,
   helpOpen: false,
-  settingsOpen: false,
-  autoSegmentPaperId: null
+  settingsOpen: false
 })
 
 let pendingAnswerSeq = 0
@@ -624,7 +621,7 @@ export async function createQuestion(input: Partial<Question>): Promise<Question
     answer: input.answer ?? '',
     answerImage: input.answerImage,
     answerBlocks: toPlainAnswerBlocks(input.answerBlocks),
-    difficulty: input.difficulty ?? 2,
+    difficulty: input.difficulty ?? 1,
     question_type: input.question_type ?? '其他',
     created_at: input.created_at ?? new Date().toISOString(),
     order: input.order && input.order > 0 ? input.order : nextOrder(),

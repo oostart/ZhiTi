@@ -5,7 +5,6 @@ import { ArrowLeft, FilePlus2, Library, ListChecks, Search, Settings } from 'luc
 import ToastHost from './components/ToastHost.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import ShortcutsDialog from './components/ShortcutsDialog.vue'
-import AutoSegmentDialog from './components/AutoSegmentDialog.vue'
 import AiModelPicker from './components/AiModelPicker.vue'
 import SettingsDialog from './components/settings/SettingsDialog.vue'
 import { initStore, PENDING_ANSWER_FLAG, state, ui } from './store'
@@ -236,7 +235,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   <CommandPalette />
   <ShortcutsDialog />
   <SettingsDialog />
-  <AutoSegmentDialog />
   <ToastHost />
 </template>
 
