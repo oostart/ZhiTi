@@ -88,6 +88,11 @@ a {
   }
 }
 
+/* 全局兜底：漏写 scoped .spin 的组件也能转起来（scoped 规则优先级更高，不会被这里覆盖） */
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+
 @keyframes modal-in {
   from {
     opacity: 0;

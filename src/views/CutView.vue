@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ChevronDown,
@@ -50,6 +50,8 @@ const generatingLabel = ref('')
 const regionMenuOpen = ref(false)
 const baseWidth = ref(780)
 const stageRef = ref<HTMLElement>()
+const pageWrapRef = ref<HTMLElement>()
+const actionBarRef = ref<HTMLElement>()
 const spaceHeld = ref(false)
 const panning = ref(false)
 let dragStart: { x: number; y: number } | null = null
@@ -277,18 +279,58 @@ function clearPending() {
   regionMenuOpen.value = false
 }
 
-/** 操作组件跟随最近一次框选：默认贴在框下方，靠近页面底部时改到框上方 */
-const actionBarStyle = computed<Record<string, string>>(() => {
+/** 重新夹取操作条位置：滚动、换页、缩放、图片解码完成后调用 */
+function bumpLayout(): void {
+  placeActionBar()
+}
+
+/** 操作条的定位样式，由 placeActionBar 写入 */
+const actionBarStyle = ref<Record<string, string>>({ left: '0px', top: '0px' })
+
+/**
+ * 操作条跟随最近一次框选，但始终夹在画布可视区内。
+ * 页面尺寸随载体变化（图片可高可矮），所以按实际像素夹取，不能用页面高度的百分比。
+ */
+function placeActionBar(): void {
+  const stage = stageRef.value
+  if (!stage) return
+  const bar = actionBarRef.value
+  const barW = bar?.offsetWidth ?? 0
+  const barH = bar?.offsetHeight ?? 40
+  const viewW = stage.clientWidth
+  const viewH = stage.clientHeight
+  const margin = 12
+  const gap = 10
+
+  let leftInView = (viewW - barW) / 2
+  let topInView = viewH - barH - margin
+
   const last = pendingBoxesOnPage.value[pendingBoxesOnPage.value.length - 1]
-  if (!last) return { left: '50%', bottom: '16px', transform: 'translateX(-50%)' }
-  const center = last.region.x + last.region.w / 2
-  const bottom = last.region.y + last.region.h
-  const translate = center > 0.75 ? '-100%' : center < 0.25 ? '0%' : '-50%'
-  const style: Record<string, string> = { left: `${center * 100}%`, transform: `translateX(${translate})` }
-  if (bottom > 0.88) style.bottom = `calc(${(1 - last.region.y) * 100}% + 10px)`
-  else style.top = `calc(${bottom * 100}% + 10px)`
-  return style
-})
+  const wrap = pageWrapRef.value
+  if (last && wrap) {
+    const stageRect = stage.getBoundingClientRect()
+    const wrapRect = wrap.getBoundingClientRect()
+    const originX = wrapRect.left - stageRect.left
+    const originY = wrapRect.top - stageRect.top
+    const boxTop = originY + last.region.y * wrapRect.height
+    const boxBottom = originY + (last.region.y + last.region.h) * wrapRect.height
+    const boxCenter = originX + (last.region.x + last.region.w / 2) * wrapRect.width
+    const below = boxBottom + gap
+    const above = boxTop - gap - barH
+    topInView = below + barH <= viewH - margin ? below : above >= margin ? above : viewH - barH - margin
+    leftInView = boxCenter - barW / 2
+  }
+
+  const left = Math.min(Math.max(margin, leftInView), Math.max(margin, viewW - barW - margin))
+  const top = Math.min(Math.max(margin, topInView), Math.max(margin, viewH - barH - margin))
+  actionBarStyle.value = {
+    left: `${Math.round(left + stage.scrollLeft)}px`,
+    top: `${Math.round(top + stage.scrollTop)}px`
+  }
+}
+
+// 区域增删、换页、缩放等响应式变化后重新夹取；post 保证量到的是更新后的 DOM
+watchEffect(placeActionBar, { flush: 'post' })
 
 async function buildImage(regions: Region[]): Promise<string> {
   if (!doc.value) throw new Error('文档未就绪')
@@ -449,6 +491,7 @@ onMounted(() => {
         const width = entry.contentRect.width
         baseWidth.value = Math.max(460, Math.min(880, width - 64))
       }
+      bumpLayout()
     })
     resizeObserver.observe(stageRef.value)
   }
@@ -519,6 +562,7 @@ onBeforeUnmount(() => {
         @pointerleave="onStagePointerUp"
         @pointercancel="onStagePointerUp"
         @wheel="onStageWheel"
+        @scroll="bumpLayout"
       >
         <div v-if="!ui.activePaperId" class="empty" style="margin: auto">
           <div class="empty-icon"><Scissors :size="24" /></div>
@@ -537,8 +581,8 @@ onBeforeUnmount(() => {
           <div class="empty-title">正在加载试卷…</div>
         </div>
 
-        <div v-else class="page-wrap" :style="{ width: displayWidth + 'px' }">
-          <img v-if="pageImage" :src="pageImage" alt="试卷页面" draggable="false" />
+        <div v-else class="page-wrap" ref="pageWrapRef" :style="{ width: displayWidth + 'px' }">
+          <img v-if="pageImage" :src="pageImage" alt="试卷页面" draggable="false" @load="bumpLayout" />
           <div v-else class="page-skeleton"><Loader2 :size="22" class="spin" /></div>
 
           <div
@@ -620,45 +664,45 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="pendingBoxes.length" class="cut-action-bar" :style="actionBarStyle">
-            <div class="cut-region-menu">
-              <button
-                type="button"
-                class="cut-region-toggle"
-                :class="{ open: regionMenuOpen }"
-                @click="regionMenuOpen = !regionMenuOpen"
-              >
-                {{ pendingBoxes.length }} 个区域
-                <ChevronUp v-if="regionMenuOpen" :size="13" />
-                <ChevronDown v-else :size="13" />
-              </button>
-              <div v-if="regionMenuOpen" class="cut-region-list">
-                <div v-for="(box, i) in pendingBoxes" :key="i" class="cut-region-row">
-                  <span>区域 {{ i + 1 }} · 第 {{ box.page }} 页</span>
-                  <button type="button" class="cut-region-remove" title="删除该区域" @click="removePending(i)">
-                    <Trash2 :size="13" />
-                  </button>
-                </div>
+          <div v-if="rendering" class="render-mask"><Loader2 :size="18" class="spin" /></div>
+        </div>
+
+        <div v-if="pendingBoxes.length" ref="actionBarRef" class="cut-action-bar" :style="actionBarStyle">
+          <div class="cut-region-menu">
+            <button
+              type="button"
+              class="cut-region-toggle"
+              :class="{ open: regionMenuOpen }"
+              @click="regionMenuOpen = !regionMenuOpen"
+            >
+              {{ pendingBoxes.length }} 个区域
+              <ChevronUp v-if="regionMenuOpen" :size="13" />
+              <ChevronDown v-else :size="13" />
+            </button>
+            <div v-if="regionMenuOpen" class="cut-region-list">
+              <div v-for="(box, i) in pendingBoxes" :key="i" class="cut-region-row">
+                <span>区域 {{ i + 1 }} · 第 {{ box.page }} 页</span>
+                <button type="button" class="cut-region-remove" title="删除该区域" @click="removePending(i)">
+                  <Trash2 :size="13" />
+                </button>
               </div>
             </div>
-            <button class="btn btn-primary btn-sm" :disabled="generating" @click="createFromPending">
-              <Loader2 v-if="generating" :size="13" class="spin" />
-              <Plus v-else :size="13" />
-              {{ generating ? '创建中…' : pendingBoxes.length > 1 ? `创建题目（${pendingBoxes.length} 区域）` : '创建题目' }}
-            </button>
-            <button
-              class="btn btn-sm"
-              :disabled="generating || !answerPickReady"
-              :title="pendingBoxes.length > 1 ? '答案只支持单个区域' : '把该区域识别后填入已有题目'"
-              @click="pickAnswerTarget"
-            >
-              <Sparkles :size="13" /> 作为答案
-            </button>
-            <button class="btn btn-ghost btn-sm" :disabled="generating" @click="clearPending">清空</button>
-            <span v-if="generating && generatingLabel" class="cut-action-status">{{ generatingLabel }}</span>
           </div>
-
-          <div v-if="rendering" class="render-mask"><Loader2 :size="18" class="spin" /></div>
+          <button class="btn btn-primary btn-sm" :disabled="generating" @click="createFromPending">
+            <Loader2 v-if="generating" :size="13" class="spin" />
+            <Plus v-else :size="13" />
+            {{ generating ? '创建中…' : pendingBoxes.length > 1 ? `创建题目（${pendingBoxes.length} 区域）` : '创建题目' }}
+          </button>
+          <button
+            class="btn btn-sm"
+            :disabled="generating || !answerPickReady"
+            :title="pendingBoxes.length > 1 ? '答案只支持单个区域' : '把该区域识别后填入已有题目'"
+            @click="pickAnswerTarget"
+          >
+            <Sparkles :size="13" /> 作为答案
+          </button>
+          <button class="btn btn-ghost btn-sm" :disabled="generating" @click="clearPending">清空</button>
+          <span v-if="generating && generatingLabel" class="cut-action-status">{{ generatingLabel }}</span>
         </div>
       </div>
 
@@ -707,6 +751,7 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .cut-stage {
+  position: relative;
   flex: 1;
   overflow: auto;
   background: #e9ecf3;
