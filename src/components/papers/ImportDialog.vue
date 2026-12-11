@@ -4,19 +4,39 @@ import { FileText, Loader2, Plus, UploadCloud, X } from 'lucide-vue-next'
 import AppModal from '../AppModal.vue'
 import { createPaper } from '../../store'
 import { toast } from '../../composables/toast'
-import { isDocxFile, isImageFile, isPdfFile, openPaperFiles, type OpenedDocument } from '../../utils/source'
+import {
+  disposePreparedEntry,
+  isDocxFile,
+  isImageFile,
+  isPdfFile,
+  openPreparedEntries,
+  prepareEntry,
+  type OpenedDocument,
+  type PreparedEntry
+} from '../../utils/source'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (event: 'update:open', value: boolean): void; (event: 'imported', paperId: number): void }>()
 
+/** 一个已选文件：解析结果只算一次，之后增删文件都不再重新解析 */
+interface SelectedItem {
+  file: File
+  preview: string
+  prepared: PreparedEntry | null
+  /** 只有 Word 需要解析（转换），解析期间在该文件格内显示转圈 */
+  parsing: boolean
+  /** 解析失败，汇总时剔除 */
+  failed?: boolean
+}
+
 const fileInput = ref<HTMLInputElement>()
+const items = shallowRef<SelectedItem[]>([])
 const opened = shallowRef<OpenedDocument | null>(null)
-const selectedFiles = ref<File[]>([])
-const previewUrls = ref<string[]>([])
-const parsing = ref(false)
 const importing = ref(false)
 const dragging = ref(false)
 const subjectTouched = ref(false)
+/** 创建成功后解析结果已交给试卷，关闭弹窗时不再释放 */
+const consumed = ref(false)
 /** 自动推导出的标题；用户手动改过之后不再覆盖 */
 const autoTitle = ref('')
 
@@ -27,6 +47,8 @@ const form = reactive({
   grade: ''
 })
 
+const selectedFiles = computed(() => items.value.map((item) => item.file))
+const parsing = computed(() => items.value.some((item) => item.parsing))
 const subjectMissing = computed(() => !form.subject.trim())
 const canImport = computed(
   () => !!opened.value && form.title.trim().length > 0 && !subjectMissing.value && !parsing.value && !importing.value
@@ -43,38 +65,42 @@ const fileSizeText = computed(() => {
   return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(size / 1024)} KB`
 })
 
-function revokePreviews(): void {
-  previewUrls.value.forEach((url) => URL.revokeObjectURL(url))
-  previewUrls.value = []
+function revokePreviewsOf(list: SelectedItem[]): void {
+  list.forEach((item) => {
+    if (item.preview) URL.revokeObjectURL(item.preview)
+  })
 }
 
-function setSelection(files: File[]): void {
-  revokePreviews()
-  selectedFiles.value = files
-  previewUrls.value = files.map((file) => (isImageFile(file) ? URL.createObjectURL(file) : ''))
+function disposeItems(list: SelectedItem[]): void {
+  revokePreviewsOf(list)
+  list.forEach((item) => {
+    if (item.prepared) void disposePreparedEntry(item.prepared)
+  })
 }
 
 function clearSelection(): void {
   opened.value = null
-  revokePreviews()
-  selectedFiles.value = []
+  if (!consumed.value) disposeItems(items.value)
+  items.value = []
   autoTitle.value = ''
   if (fileInput.value) fileInput.value.value = ''
 }
 
 function reset(): void {
   clearSelection()
-  parsing.value = false
   importing.value = false
   dragging.value = false
   subjectTouched.value = false
+  consumed.value = false
   form.title = ''
   form.year = new Date().getFullYear()
   form.subject = ''
   form.grade = ''
 }
 
-onBeforeUnmount(revokePreviews)
+onBeforeUnmount(() => {
+  if (!consumed.value) disposeItems(items.value)
+})
 
 watch(
   () => props.open,
@@ -103,54 +129,79 @@ function fileKindLabel(file: File): string {
   return isDocxFile(file) ? 'Word' : 'PDF'
 }
 
-/** 解析当前选中的文件并刷新页数；失败时清空选择 */
-async function parseSelection(files: File[], announce: boolean): Promise<boolean> {
-  const total = files.reduce((sum, file) => sum + file.size, 0)
-  if (total > 120 * 1024 * 1024) {
-    toast('文件超过 120 MB，请压缩后再导入', 'error')
-    return false
-  }
-  parsing.value = true
-  setSelection(files)
-  opened.value = null
-  try {
-    const result = await openPaperFiles(files)
-    opened.value = result
-    deriveTitle(files)
-    if (announce) toast(`已解析 ${result.pageCount} 页，共 ${files.length} 个文件，请确认试卷信息`, 'success')
-    return true
-  } catch (error) {
-    const message = (error as Error).message || ''
-    clearSelection()
-    if (/password|加密/i.test(message)) toast('该文档已加密，暂不支持导入加密文档', 'error')
-    else toast(`解析失败：${message || '文件可能已损坏或格式不支持'}`, 'error')
-    return false
-  } finally {
-    parsing.value = false
-  }
+/** 用已解析的文件重新汇总页数与下拉清单：纯计算，不触发任何解析 */
+function refresh(): void {
+  const ready = items.value.map((item) => item.prepared).filter((entry): entry is PreparedEntry => !!entry)
+  opened.value = ready.length ? openPreparedEntries(ready) : null
+}
+
+/** 只解析新加入的文件；失败的文件单独移除并提示，不影响其他已选文件 */
+async function prepareItems(additions: SelectedItem[]): Promise<void> {
+  await Promise.all(
+    additions.map(async (item) => {
+      try {
+        item.prepared = await prepareEntry(item.file)
+        // 解析期间被移除的文件：结果直接释放
+        if (!items.value.includes(item)) {
+          await disposePreparedEntry(item.prepared)
+          item.prepared = null
+          return
+        }
+      } catch (error) {
+        const message = (error as Error).message || ''
+        if (/password|加密/i.test(message)) toast(`「${item.file.name}」已加密，暂不支持导入`, 'error')
+        else toast(`「${item.file.name}」解析失败：${message || '文件可能已损坏或格式不支持'}`, 'error')
+        if (item.preview) URL.revokeObjectURL(item.preview)
+        item.prepared = null
+        item.failed = true
+      } finally {
+        item.parsing = false
+        items.value = [...items.value]
+      }
+    })
+  )
+  items.value = items.value.filter((item) => !item.failed)
+  refresh()
 }
 
 /** 主入口：空态点选 / 拖拽 / 追加文件 */
 async function handleFiles(list: FileList | File[] | undefined | null, append = false): Promise<void> {
   const picked = Array.from(list ?? [])
-  if (!picked.length || parsing.value) return
+  if (!picked.length) return
   const files = picked.filter((file) => isImageFile(file) || isPdfFile(file) || isDocxFile(file))
   if (files.length !== picked.length) toast('已忽略不支持的文件（仅支持 PDF、Word、图片）', 'warning')
   if (!files.length) return
-  const merged = append ? [...selectedFiles.value, ...files] : files
-  const ok = await parseSelection(merged, !append)
-  if (append && ok) toast(`已加入 ${files.length} 个文件，共 ${merged.length} 个`, 'success')
+  const mergedSize = [...(append ? selectedFiles.value : []), ...files].reduce((sum, file) => sum + file.size, 0)
+  if (mergedSize > 120 * 1024 * 1024) {
+    toast('文件超过 120 MB，请压缩后再导入', 'error')
+    return
+  }
+  const additions: SelectedItem[] = files.map((file) => ({
+    file,
+    preview: isImageFile(file) ? URL.createObjectURL(file) : '',
+    prepared: null,
+    parsing: isDocxFile(file)
+  }))
+  if (append) {
+    items.value = [...items.value, ...additions]
+  } else {
+    if (!consumed.value) disposeItems(items.value)
+    items.value = additions
+    opened.value = null
+  }
+  if (!append || !form.title) deriveTitle(items.value.map((item) => item.file))
+  await prepareItems(additions)
+  if (append) toast(`已加入 ${files.length} 个文件，共 ${items.value.length} 个`, 'success')
+  else if (opened.value) toast(`已解析 ${opened.value.pageCount} 页，共 ${files.length} 个文件，请确认试卷信息`, 'success')
   if (fileInput.value) fileInput.value.value = ''
 }
 
 function removeFile(index: number): void {
-  if (parsing.value) return
-  const rest = selectedFiles.value.filter((_, i) => i !== index)
-  if (!rest.length) {
-    clearSelection()
-    return
-  }
-  void parseSelection(rest, false)
+  const removed = items.value[index]
+  if (!removed) return
+  items.value = items.value.filter((_, i) => i !== index)
+  if (!consumed.value) disposeItems([removed])
+  refresh()
 }
 
 function onDrop(event: DragEvent): void {
@@ -177,8 +228,9 @@ async function doImport(): Promise<void> {
       page_count: opened.value.pageCount,
       source_name: selectedName.value,
       source_type: opened.value.kind,
-      file: opened.value.bytes
+      file: opened.value.buildBytes()
     })
+    consumed.value = true
     opened.value.cache(paper.id)
     emit('imported', paper.id)
     toast(`「${paper.title}」创建成功，共 ${paper.page_count} 页`, 'success')
@@ -238,24 +290,29 @@ async function doImport(): Promise<void> {
         </span>
       </div>
       <div class="file-grid">
-        <div v-for="(file, index) in selectedFiles" :key="`${file.name}-${file.size}-${index}`" class="file-tile">
-          <img v-if="previewUrls[index]" :src="previewUrls[index]" :alt="file.name" draggable="false" />
+        <div v-for="(item, index) in items" :key="`${item.file.name}-${item.file.size}-${index}`" class="file-tile">
+          <img v-if="item.preview" :src="item.preview" :alt="item.file.name" draggable="false" />
           <div v-else class="file-tile-doc">
             <FileText :size="20" />
-            <span class="file-tile-kind">{{ fileKindLabel(file) }}</span>
+            <span class="file-tile-kind">{{ fileKindLabel(item.file) }}</span>
           </div>
           <span class="file-index">{{ index + 1 }}</span>
-          <button class="file-remove" :title="`移除第 ${index + 1} 个文件`" @click="removeFile(index)">
+          <button
+            v-if="!item.parsing"
+            class="file-remove"
+            :title="`移除第 ${index + 1} 个文件`"
+            @click="removeFile(index)"
+          >
             <X :size="12" />
           </button>
-          <div class="file-name" :title="file.name">{{ file.name }}</div>
+          <div v-if="item.parsing" class="file-parsing"><Loader2 :size="14" class="spin" /> 解析中</div>
+          <div class="file-name" :title="item.file.name">{{ item.file.name }}</div>
         </div>
         <button class="file-add" title="继续添加文件" @click="fileInput?.click()">
           <Plus :size="18" />
           <span>添加文件</span>
         </button>
       </div>
-      <div v-if="parsing" class="area-status"><Loader2 :size="13" class="spin" /> 正在解析…</div>
     </div>
 
     <div class="field">
@@ -454,12 +511,18 @@ async function doImport(): Promise<void> {
   color: var(--zt-state-business-primary);
   background: var(--zt-state-business-tertiary);
 }
-.area-status {
+.file-parsing {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 74px;
   display: flex;
   align-items: center;
-  gap: 5px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--zt-label-tertiary);
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--zt-label-secondary);
+  background: var(--zt-bg-layer-1);
 }
 </style>
