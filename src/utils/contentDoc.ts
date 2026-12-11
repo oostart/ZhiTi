@@ -272,12 +272,7 @@ function clamp01(value: number): number {
  * 3. 绝不把相邻图片推走：后面的图只会被前面的图「挡住」，不会因为前面的图想右移而跟着右移。
  * maxes 给出每张图当前还能往右挪的上限（受下一张图的当前位置限制）。
  */
-export function solveRowLayout(
-  widths: number[],
-  offsets: number[],
-  container: number,
-  gap = 8
-): RowLayout {
+export function solveRowLayout(widths: number[], offsets: number[], container: number, gap = 8): RowLayout {
   const count = widths.length
   if (!count) return { shifts: [], maxes: [], span: 0 }
   const used = widths.reduce((sum, width) => sum + width, 0) + gap * (count - 1)

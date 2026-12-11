@@ -107,9 +107,7 @@ const rowShift = computed(() => (props.inRow ? Number(props.rowShift) || 0 : 0))
 
 const figureStyle = computed(() => ({
   // 同行排布时由父级 flex 负责横向排布；扣掉自己该摊的间距份额，保证总宽不超出容器、不会被 flex 压缩
-  width: props.inRow
-    ? `calc(${safeWidth.value * 100}% - var(--row-gap-share, 0px))`
-    : `${safeWidth.value * 100}%`,
+  width: props.inRow ? `calc(${safeWidth.value * 100}% - var(--row-gap-share, 0px))` : `${safeWidth.value * 100}%`,
   marginTop: `${safeGap.value * 0.9}em`,
   marginBottom: '0',
   // 左间距按「两侧空余宽度」的比例换算，百分比相对的是容器宽度
@@ -125,8 +123,7 @@ const cropStyle = computed(() => {
   const [x, y, w, h] = props.bbox
   const safeW = Math.min(1, Math.max(0.01, w))
   const safeH = Math.min(1, Math.max(0.01, h))
-  const percent = (start: number, size: number) =>
-    size >= 1 ? 0 : (Math.min(start, 1 - size) / (1 - size)) * 100
+  const percent = (start: number, size: number) => (size >= 1 ? 0 : (Math.min(start, 1 - size) / (1 - size)) * 100)
   const ratio = sourceRatio.value || 4 / 3
   return {
     aspectRatio: `${safeW * ratio} / ${safeH}`,
@@ -370,16 +367,14 @@ onBeforeUnmount(() => {
       <template v-if="props.editable">
         <span class="figure-handle is-w" title="拖动调整宽度" @pointerdown.prevent.stop="startResize($event, 'w')" />
         <span class="figure-handle is-e" title="拖动调整宽度" @pointerdown.prevent.stop="startResize($event, 'e')" />
-        <span
-          class="figure-handle is-se"
-          title="拖动调整宽度"
-          @pointerdown.prevent.stop="startResize($event, 'se')"
-        />
+        <span class="figure-handle is-se" title="拖动调整宽度" @pointerdown.prevent.stop="startResize($event, 'se')" />
       </template>
     </div>
 
     <div v-if="props.editable" class="figure-bar" :class="`is-${barSide}`">
-      <span class="figure-tag">{{ props.unresolved ? '待确认图形' : props.label }} · {{ Math.round(safeWidth * 100) }}%</span>
+      <span class="figure-tag"
+        >{{ props.unresolved ? '待确认图形' : props.label }} · {{ Math.round(safeWidth * 100) }}%</span
+      >
       <div class="figure-tools">
         <div v-if="props.canMoveUp || props.canMoveDown" class="figure-move">
           <button

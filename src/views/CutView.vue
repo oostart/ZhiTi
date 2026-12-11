@@ -17,14 +17,7 @@ import {
 } from 'lucide-vue-next'
 import { canvasToDataUrl, composeDataUrls, cropCanvas } from '../utils/image'
 import { getPaperSource, type PaperSource } from '../utils/source'
-import {
-  addPendingAnswer,
-  aiRoute,
-  createQuestion,
-  removePendingAnswer,
-  state,
-  ui
-} from '../store'
+import { addPendingAnswer, aiRoute, createQuestion, removePendingAnswer, state, ui } from '../store'
 import { toast } from '../composables/toast'
 import { isTypingTarget } from '../utils/dom'
 import { answerTag, questionTag } from '../utils/label'
@@ -79,9 +72,7 @@ const paperPendingAnswers = computed(() =>
 /** 一个答案框可由多个区域合并而成，这里把每个区域都摊平成可绘制的框 */
 const pendingAnswerBoxes = computed(() =>
   paperPendingAnswers.value.flatMap(({ item, index }) =>
-    item.regions
-      .filter((region) => region.page === page.value)
-      .map((region) => ({ item, index, region }))
+    item.regions.filter((region) => region.page === page.value).map((region) => ({ item, index, region }))
   )
 )
 /** 「作为答案」可用：框选了至少 1 个新区域，或已有当前试卷的答案框可继续换目标题目 */
@@ -460,9 +451,7 @@ function pickAnswerTarget() {
   if (pendingBoxes.value.length) {
     // 多个框按页码与位置排序后合并成一份答案，与「创建题目」的多区域规则一致
     const regions = [...pendingBoxes.value].sort((a, b) => a.page - b.page || a.y - b.y)
-    const existing = ui.pendingAnswers.find(
-      (item) => item.paperId === paperId && sameRegions(item.regions, regions)
-    )
+    const existing = ui.pendingAnswers.find((item) => item.paperId === paperId && sameRegions(item.regions, regions))
     if (!existing) addPendingAnswer(paperId, regions)
     else ui.activePendingAnswerId = existing.id
     pendingBoxes.value = []
@@ -713,7 +702,9 @@ onBeforeUnmount(() => {
           <button class="btn btn-primary btn-sm" :disabled="generating" @click="createFromPending">
             <Loader2 v-if="generating" :size="13" class="spin" />
             <Plus v-else :size="13" />
-            {{ generating ? '创建中…' : pendingBoxes.length > 1 ? `创建题目（${pendingBoxes.length} 区域）` : '创建题目' }}
+            {{
+              generating ? '创建中…' : pendingBoxes.length > 1 ? `创建题目（${pendingBoxes.length} 区域）` : '创建题目'
+            }}
           </button>
           <button
             class="btn btn-sm"

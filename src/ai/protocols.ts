@@ -77,10 +77,7 @@ function readOpenAIListing(data: unknown): AiModel[] {
       .filter(([, raw]) => raw !== null && typeof raw === 'object' && !Array.isArray(raw))
       .map(([key, raw]) => ({ key, raw }))
   } else {
-    throw new AiError(
-      'server',
-      '模型列表格式无法识别，请手动添加模型 ID。'
-    )
+    throw new AiError('server', '模型列表格式无法识别，请手动添加模型 ID。')
   }
 
   const models: AiModel[] = []

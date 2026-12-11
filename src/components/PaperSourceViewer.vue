@@ -25,10 +25,10 @@ const open = ref<Record<PanelKey, boolean>>(initialOpen())
 const offsets = ref<Record<PanelKey, { x: number; y: number }>>({ source: { x: 0, y: 0 }, answer: { x: 0, y: 0 } })
 
 const panels = computed(() =>
-  ([
+  [
     { key: 'source' as const, title: '原图裁剪', src: props.image },
     { key: 'answer' as const, title: '答案原图', src: props.answerImage }
-  ]).filter((panel) => open.value[panel.key] && !!panel.src)
+  ].filter((panel) => open.value[panel.key] && !!panel.src)
 )
 const single = computed(() => panels.value.length === 1)
 
@@ -36,7 +36,13 @@ let drag: { key: PanelKey; startX: number; startY: number; originX: number; orig
 
 function startDrag(key: PanelKey, event: PointerEvent) {
   if (event.button !== 0) return
-  drag = { key, startX: event.clientX, startY: event.clientY, originX: offsets.value[key].x, originY: offsets.value[key].y }
+  drag = {
+    key,
+    startX: event.clientX,
+    startY: event.clientY,
+    originX: offsets.value[key].x,
+    originY: offsets.value[key].y
+  }
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
 
@@ -89,12 +95,7 @@ onBeforeUnmount(() => {
 <template>
   <teleport to="body">
     <div class="source-viewer" role="dialog" aria-modal="true" aria-label="查看原图">
-      <section
-        v-for="panel in panels"
-        :key="panel.key"
-        class="source-slot"
-        :class="{ 'source-slot--single': single }"
-      >
+      <section v-for="panel in panels" :key="panel.key" class="source-slot" :class="{ 'source-slot--single': single }">
         <div class="source-card" :style="panelStyle(panel.key)">
           <header
             class="source-card-head"

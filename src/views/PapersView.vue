@@ -203,7 +203,8 @@ onMounted(() => {
               <div class="paper-title" :title="paper.title">{{ paper.title }}</div>
             </div>
             <div class="paper-meta">
-              {{ subjectName(paper.subject) }} · {{ paper.grade || '未填年级' }} · {{ paper.year }} 年 · {{ paper.page_count }} 页
+              {{ subjectName(paper.subject) }} · {{ paper.grade || '未填年级' }} · {{ paper.year }} 年 ·
+              {{ paper.page_count }} 页
             </div>
             <div class="paper-stats">
               <span class="stat-inline"

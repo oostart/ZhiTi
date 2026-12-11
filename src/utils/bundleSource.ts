@@ -54,7 +54,9 @@ export function unpackBundle(bytes: ArrayBuffer): BundleEntry[] {
   const manifestLength = new DataView(bytes).getUint32(4, true)
   const manifestEnd = HEADER_SIZE + manifestLength
   if (manifestEnd > bytes.byteLength) throw new Error('试卷文件已损坏，请重新导入')
-  const manifest = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, HEADER_SIZE, manifestLength))) as ManifestItem[]
+  const manifest = JSON.parse(
+    new TextDecoder().decode(new Uint8Array(bytes, HEADER_SIZE, manifestLength))
+  ) as ManifestItem[]
   const entries: BundleEntry[] = []
   let offset = manifestEnd
   for (const item of manifest) {

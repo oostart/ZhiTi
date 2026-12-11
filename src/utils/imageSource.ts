@@ -64,7 +64,9 @@ export function unpackImages(bytes: ArrayBuffer): ImageEntry[] {
   const manifestLength = new DataView(bytes).getUint32(4, true)
   const manifestEnd = HEADER_SIZE + manifestLength
   if (manifestEnd > bytes.byteLength) throw new Error('图片试卷文件已损坏，请重新导入')
-  const manifest = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, HEADER_SIZE, manifestLength))) as ManifestItem[]
+  const manifest = JSON.parse(
+    new TextDecoder().decode(new Uint8Array(bytes, HEADER_SIZE, manifestLength))
+  ) as ManifestItem[]
   const images: ImageEntry[] = []
   let offset = manifestEnd
   for (const item of manifest) {

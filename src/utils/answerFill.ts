@@ -77,7 +77,8 @@ export async function runAnswerFill(targetId: number, pending: PendingAnswer): P
     const targetLabel = questionLabelOf(question)
     const pendingSubject = state.papers.find((p) => p.id === pending.paperId)?.subject
     const pendingNo =
-      ui.pendingAnswers.filter((item) => item.paperId === pending.paperId).findIndex((item) => item.id === pending.id) + 1
+      ui.pendingAnswers.filter((item) => item.paperId === pending.paperId).findIndex((item) => item.id === pending.id) +
+      1
     const pendingLabel = answerTag(pendingSubject, pendingNo)
     removePendingAnswer(pending.id)
     const remains = ui.pendingAnswers.length

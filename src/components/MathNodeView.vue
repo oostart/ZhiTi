@@ -219,7 +219,11 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMouseD
   border-radius: 9px;
   background: #fff;
   box-shadow: var(--shadow-lg);
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--text);

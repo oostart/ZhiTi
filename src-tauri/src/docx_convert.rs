@@ -11,7 +11,9 @@ use tauri::ipc::Response;
 const TIMEOUT: Duration = Duration::from_secs(180);
 
 fn env_dir(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name).map(PathBuf::from).filter(|dir| dir.is_dir())
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_dir())
 }
 
 /// 从注册表读取已注册的 Word 可执行文件路径（覆盖 Click-to-Run 与 MSI 两种安装方式）。
@@ -25,7 +27,7 @@ fn word_from_registry() -> Option<PathBuf> {
             .stderr(Stdio::null())
             .output()
         else {
-            continue
+            continue;
         };
         let text = String::from_utf8_lossy(&output.stdout);
         for line in text.lines() {
@@ -44,13 +46,23 @@ fn find_word() -> Option<PathBuf> {
     if let Some(path) = word_from_registry() {
         return Some(path);
     }
-    for base in [env_dir("ProgramFiles"), env_dir("ProgramFiles(x86)")].into_iter().flatten() {
+    for base in [env_dir("ProgramFiles"), env_dir("ProgramFiles(x86)")]
+        .into_iter()
+        .flatten()
+    {
         for office in ["Office16", "Office15"] {
-            let candidate = base.join("Microsoft Office").join("root").join(office).join("WINWORD.EXE");
+            let candidate = base
+                .join("Microsoft Office")
+                .join("root")
+                .join(office)
+                .join("WINWORD.EXE");
             if candidate.is_file() {
                 return Some(candidate);
             }
-            let legacy = base.join("Microsoft Office").join(office).join("WINWORD.EXE");
+            let legacy = base
+                .join("Microsoft Office")
+                .join(office)
+                .join("WINWORD.EXE");
             if legacy.is_file() {
                 return Some(legacy);
             }
@@ -60,7 +72,10 @@ fn find_word() -> Option<PathBuf> {
 }
 
 fn find_soffice() -> Option<PathBuf> {
-    for base in [env_dir("ProgramFiles"), env_dir("ProgramFiles(x86)")].into_iter().flatten() {
+    for base in [env_dir("ProgramFiles"), env_dir("ProgramFiles(x86)")]
+        .into_iter()
+        .flatten()
+    {
         let candidate = base.join("LibreOffice").join("program").join("soffice.exe");
         if candidate.is_file() {
             return Some(candidate);
@@ -86,7 +101,9 @@ fn wait_with_timeout(mut child: Child) -> Result<Output, String> {
             Err(e) => return Err(format!("等待转换进程失败：{e}")),
         }
     }
-    child.wait_with_output().map_err(|e| format!("读取转换结果失败：{e}"))
+    child
+        .wait_with_output()
+        .map_err(|e| format!("读取转换结果失败：{e}"))
 }
 
 const WORD_SCRIPT: &str = r#"
@@ -168,10 +185,8 @@ pub fn docx_to_pdf(data_base64: String) -> Result<Response, String> {
 
     let result = (|| {
         fs::write(&input, &bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
-        if find_word().is_some() {
-            if convert_with_word(&input, &output).is_ok() {
-                return fs::read(&output).map_err(|e| format!("读取转换结果失败：{e}"));
-            }
+        if find_word().is_some() && convert_with_word(&input, &output).is_ok() {
+            return fs::read(&output).map_err(|e| format!("读取转换结果失败：{e}"));
         }
         if let Some(soffice) = find_soffice() {
             let produced = convert_with_soffice(&soffice, &input, &dir)?;

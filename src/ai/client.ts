@@ -160,9 +160,7 @@ export async function chat(route: AiRoute, messages: ChatMessage[], options: Cha
         await sleep(RETRY_DELAYS_MS[attempt - 1])
         continue
       }
-      throw new AiError('network', '无法连接 AI 服务，请检查网络与接口地址。', undefined,
-        error
-      )
+      throw new AiError('network', '无法连接 AI 服务，请检查网络与接口地址。', undefined, error)
     } finally {
       clearTimeout(timer)
     }

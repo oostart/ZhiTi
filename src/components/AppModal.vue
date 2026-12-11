@@ -75,7 +75,11 @@ onBeforeUnmount(() => {
 
 <template>
   <teleport to="body">
-    <div class="modal-mask" :style="props.zIndex ? { zIndex: props.zIndex } : undefined" @mousedown.self="emit('close')">
+    <div
+      class="modal-mask"
+      :style="props.zIndex ? { zIndex: props.zIndex } : undefined"
+      @mousedown.self="emit('close')"
+    >
       <div
         ref="dialogRef"
         class="modal"

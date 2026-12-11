@@ -22,12 +22,7 @@ const bbox = computed(() => {
 </script>
 
 <template>
-  <NodeViewWrapper
-    as="div"
-    class="figure-node"
-    :class="{ 'is-selected': selected }"
-    contenteditable="false"
-  >
+  <NodeViewWrapper as="div" class="figure-node" :class="{ 'is-selected': selected }" contenteditable="false">
     <FigureBlock
       :src="String(node.attrs.src || '')"
       :source-image="sourceImage"

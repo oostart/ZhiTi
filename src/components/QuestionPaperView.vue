@@ -142,10 +142,7 @@ function moveAnswerBlock(index: number, direction: -1 | 1) {
 }
 
 function removeAnswerBlock(index: number) {
-  emit(
-    'update:answer-blocks',
-    clearDanglingSameRow(props.answerBlocks.filter((_, position) => position !== index))
-  )
+  emit('update:answer-blocks', clearDanglingSameRow(props.answerBlocks.filter((_, position) => position !== index)))
 }
 
 function grow(element: HTMLTextAreaElement | null) {

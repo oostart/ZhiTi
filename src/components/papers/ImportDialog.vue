@@ -192,7 +192,8 @@ async function handleFiles(list: FileList | File[] | undefined | null, append = 
   if (!append || !form.title) deriveTitle(items.value.map((item) => item.file))
   await prepareItems(additions)
   if (append) toast(`已加入 ${files.length} 个文件，共 ${items.value.length} 个`, 'success')
-  else if (opened.value) toast(`已解析 ${opened.value.pageCount} 页，共 ${files.length} 个文件，请确认试卷信息`, 'success')
+  else if (opened.value)
+    toast(`已解析 ${opened.value.pageCount} 页，共 ${files.length} 个文件，请确认试卷信息`, 'success')
   if (fileInput.value) fileInput.value.value = ''
 }
 

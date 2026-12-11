@@ -84,14 +84,7 @@ onBeforeUnmount(() => {
   <teleport to="body">
     <div v-if="ui.settingsOpen" class="settings-overlay">
       <div class="settings-mask" @mousedown.self="close" />
-      <div
-        ref="panelRef"
-        class="settings-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="设置"
-        tabindex="-1"
-      >
+      <div ref="panelRef" class="settings-panel" role="dialog" aria-modal="true" aria-label="设置" tabindex="-1">
         <div class="settings-nav-title">设置</div>
 
         <div class="settings-header">

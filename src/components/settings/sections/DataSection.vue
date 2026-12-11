@@ -60,9 +60,7 @@ async function cleanMedia(): Promise<void> {
   try {
     const result = await repository.mediaGc()
     toast(
-      result.removed
-        ? `已清理 ${result.removed} 张图片，释放 ${formatBytes(result.bytes)}`
-        : '没有需要清理的图片',
+      result.removed ? `已清理 ${result.removed} 张图片，释放 ${formatBytes(result.bytes)}` : '没有需要清理的图片',
       'success',
       3600
     )

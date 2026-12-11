@@ -37,12 +37,7 @@ import {
 } from '../store'
 import { toast } from '../composables/toast'
 import { analyzeQuestion, generateAnswer, recommendKnowledge } from '../ai'
-import {
-  docToPlainText,
-  hasContentDoc,
-  recognizeAnswerLayout,
-  recognizeQuestionLayout
-} from '../utils/layout'
+import { docToPlainText, hasContentDoc, recognizeAnswerLayout, recognizeQuestionLayout } from '../utils/layout'
 import { buildLayoutImage } from '../utils/layoutImage'
 import { answerFill, resetAnswerFill, runAnswerFill } from '../utils/answerFill'
 import { requestStopBatchRecognition, startBatchRecognition } from '../utils/batchRecognition'
@@ -922,7 +917,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="view" :class="{ 'answer-picking': !!activePending, 'has-selection': !!ui.exportIds.length || ui.selectMode }">
+  <div
+    class="view"
+    :class="{ 'answer-picking': !!activePending, 'has-selection': !!ui.exportIds.length || ui.selectMode }"
+  >
     <div class="bank-main">
       <div class="filter-bar">
         <div class="filter-row">
@@ -1096,7 +1094,9 @@ onBeforeUnmount(() => {
                 <span v-for="name in question.knowledge.slice(0, 3)" :key="name" class="chip q-chip">
                   <Tag :size="10" /> {{ name }}
                 </span>
-                <span v-if="question.knowledge.length > 3" class="chip q-chip">+{{ question.knowledge.length - 3 }}</span>
+                <span v-if="question.knowledge.length > 3" class="chip q-chip"
+                  >+{{ question.knowledge.length - 3 }}</span
+                >
                 <span class="chip q-chip"><Star :size="10" /> {{ difficultyLabel(question.difficulty) }}</span>
                 <span v-if="question.answer.trim()" class="badge badge-amber">已有答案</span>
                 <span v-if="recognizingIds.has(question.id)" class="badge badge-indigo">
@@ -1210,9 +1210,7 @@ onBeforeUnmount(() => {
           <Sparkles :size="13" />
           正在为 <span class="answer-pick-tag">{{ activePendingLabel }}</span> 寻找题目
           <span class="answer-pick-source">
-            <template v-if="activePending.regions.length > 1">
-              {{ activePending.regions.length }} 个区域 ·
-            </template>
+            <template v-if="activePending.regions.length > 1"> {{ activePending.regions.length }} 个区域 · </template>
             第 {{ activePending.regions[0]?.page ?? 1 }} 页 · 「{{ answerPickPaper?.title || '已删除的试卷' }}」
           </span>
           <span v-if="ui.pendingAnswers.length > 1" class="answer-pick-count"

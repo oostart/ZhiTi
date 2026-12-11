@@ -1,16 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue'
-import {
-  ChevronRight,
-  Eye,
-  EyeOff,
-  GripVertical,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Search,
-  Trash2
-} from 'lucide-vue-next'
+import { ChevronRight, Eye, EyeOff, GripVertical, Loader2, Plus, RefreshCw, Search, Trash2 } from 'lucide-vue-next'
 import AppModal from '../AppModal.vue'
 import { toast } from '../../composables/toast'
 import { aiCredentialMask, aiKeyFor, saveAiProvider, security } from '../../store'
@@ -350,9 +340,7 @@ async function runTest(): Promise<void> {
 
 const saving = ref(false)
 const showIssues = ref(false)
-const protocolLabel = computed(
-  () => PROTOCOL_CHOICES.find((choice) => choice.id === draft.api)?.label ?? 'OpenAI 兼容'
-)
+const protocolLabel = computed(() => PROTOCOL_CHOICES.find((choice) => choice.id === draft.api)?.label ?? 'OpenAI 兼容')
 
 const issues = computed(() => {
   const id = draft.id.trim()
@@ -520,7 +508,9 @@ const description = computed(() =>
               <Eye v-else :size="15" />
             </button>
           </div>
-          <div v-if="keyWarning" class="hint" style="color: var(--zt-state-error); margin-top: 6px">{{ keyWarning }}</div>
+          <div v-if="keyWarning" class="hint" style="color: var(--zt-state-error); margin-top: 6px">
+            {{ keyWarning }}
+          </div>
           <div class="key-status" :class="{ warning: security.keyStorage === 'plain' }">{{ keyStatusText }}</div>
           <div v-if="savedMask && !keyDraft && !keyRemoving" class="key-actions">
             <button class="btn btn-ghost btn-sm" @click="stageRemoveKey">清除已保存的密钥</button>
