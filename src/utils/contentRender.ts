@@ -1,11 +1,12 @@
 import { createApp, nextTick, type App } from 'vue'
 import '../assets/katex.woff2.min.css'
 import { loadHtmlToImage } from './htmlToImage'
-import ContentEditor from '../components/ContentEditor.vue'
+import RichContent from '../components/RichContent.vue'
 import type { ContentDoc, ContentNode, ExportOptions, Question } from '../types'
 import { PAPER_FONT_FAMILY } from '../constants'
 import { loadImage } from './image'
 import { hasContentDoc } from './layout'
+import { blocksToText, docToBlocks } from './contentDoc'
 import { renderMathText } from './mathText'
 
 const FONT_FAMILY = PAPER_FONT_FAMILY
@@ -158,7 +159,7 @@ function buildAnswerSection(answer: string, baseFontPx: number): HTMLElement {
 
 async function waitForEditor(root: HTMLElement): Promise<boolean> {
   for (let i = 0; i < 40; i++) {
-    if (root.querySelector('.ProseMirror')) return true
+    if (root.querySelector('.rich-content')) return true
     await delay(16)
   }
   return false
@@ -292,7 +293,7 @@ function cleanupImages(root: HTMLElement): void {
   for (const img of Array.from(root.querySelectorAll('img'))) {
     if (!img.complete) continue
     if (img.naturalWidth === 0 || img.naturalHeight === 0) {
-      const figure = img.closest('.figure-node')
+      const figure = img.closest('.figure-block, .figure-node')
       if (figure) figure.remove()
       else img.remove()
       continue
@@ -363,7 +364,7 @@ export interface RenderQuestionResult {
 
 /**
  * 按「题目文档」的纸张版式把一道题渲染成高清图。
- * 直接挂载 ContentEditor 复用预览样式，保证导出与题目文档一致；失败或超时返回 error 由调用方兜底。
+ * 直接挂载题目区同款的 RichContent，保证导出与题目文档一致；失败或超时返回 error 由调用方兜底。
  */
 export async function renderQuestionBlock(
   question: Question,
@@ -397,12 +398,18 @@ export async function renderQuestionBlock(
     const content = await withTimeout(prepareContent(question), RENDER_TIMEOUT_MS, '题目图片准备超时').catch(
       () => question.content as ContentDoc
     )
+    const blocks = docToBlocks(content)
 
-    app = createApp(ContentEditor, { modelValue: content, variant: 'paper', readonly: true })
+    app = createApp(RichContent, {
+      text: blocksToText(blocks),
+      blocks,
+      sourceImage: question.image,
+      editable: false
+    })
     app.mount(host)
     await nextTick()
     if (!(await waitForEditor(host))) {
-      return { canvas: null, error: '题目文档编辑器初始化失败' }
+      return { canvas: null, error: '题目文档渲染初始化失败' }
     }
 
     if (options.showAnswer && question.answer.trim()) {

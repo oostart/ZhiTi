@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { NodeViewProps } from '@tiptap/core'
 import { NodeViewWrapper } from '@tiptap/vue-3'
 import katex from 'katex'
@@ -12,6 +12,7 @@ const editing = ref(false)
 const draft = ref('')
 const error = ref('')
 const input = ref<HTMLTextAreaElement | null>(null)
+const popover = ref<HTMLElement | null>(null)
 
 const display = computed(() => !!props.node.attrs.display)
 const latex = computed(() => String(props.node.attrs.latex || ''))
@@ -23,11 +24,24 @@ const blockGap = computed(() => {
 })
 const blockStyle = computed(() => {
   if (!display.value) return undefined
-  const style: Record<string, string> = { marginTop: `${blockGap.value * 1.95}em` }
+  const style: Record<string, string> = { marginTop: `${blockGap.value * 0.9}em` }
   if (blockSize.value === 'large') style.fontSize = '1.18em'
   else if (blockSize.value === 'small') style.fontSize = '0.86em'
   return style
 })
+
+function render(source: string, throwOnError: boolean): string {
+  try {
+    return katex.renderToString(source, {
+      displayMode: display.value,
+      throwOnError,
+      strict: 'ignore',
+      trust: false
+    })
+  } catch {
+    return escapeHtml(source)
+  }
+}
 
 function check(source: string): boolean {
   try {
@@ -39,18 +53,10 @@ function check(source: string): boolean {
 }
 
 const failed = computed(() => !check(latex.value))
-const renderedHtml = computed(() => {
-  try {
-    return katex.renderToString(latex.value, {
-      displayMode: display.value,
-      throwOnError: false,
-      strict: 'ignore',
-      trust: false
-    })
-  } catch {
-    return escapeHtml(latex.value)
-  }
-})
+const renderedHtml = computed(() => render(latex.value, false))
+/** 编辑框里的实时预览：与正文渲染同一套参数 */
+const previewHtml = computed(() => render(draft.value, false))
+const previewFailed = computed(() => !check(draft.value))
 
 function startEdit() {
   if (editing.value || !props.editor.isEditable) return
@@ -65,23 +71,25 @@ function startEdit() {
 
 function onWrapperClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null
-  if (target?.closest('.math-actions')) return
+  if (target?.closest('.math-popover')) return
+  if (editing.value) return
   startEdit()
 }
 
-function commit() {
+function commit(): boolean {
   const source = draft.value.trim()
   if (!source) {
     error.value = '公式不能为空'
-    return
+    return false
   }
   if (!check(source)) {
-    error.value = 'LaTeX 语法有误，请修正后再确定'
-    return
+    error.value = 'LaTeX 语法有误，请修正后再应用'
+    return false
   }
   props.updateAttributes({ latex: source })
   editing.value = false
   error.value = ''
+  return true
 }
 
 function cancel() {
@@ -89,11 +97,33 @@ function cancel() {
   error.value = ''
 }
 
-function onEnter(event: KeyboardEvent) {
-  if (display.value && !event.ctrlKey && !event.metaKey) return
-  event.preventDefault()
+/** 点击空白处应用：点在弹框和公式之外即提交，语法有误时保留弹框并提示 */
+function onDocumentMouseDown(event: MouseEvent) {
+  if (!editing.value) return
+  const target = event.target as Node | null
+  if (!target) return
+  if (popover.value?.contains(target)) return
+  if ((event.target as HTMLElement | null)?.closest?.('.math-node') === wrapperEl()) return
   commit()
 }
+
+function wrapperEl(): HTMLElement | null {
+  return popover.value?.parentElement ?? null
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    cancel()
+  }
+}
+
+watch(editing, (open) => {
+  if (open) document.addEventListener('mousedown', onDocumentMouseDown, true)
+  else document.removeEventListener('mousedown', onDocumentMouseDown, true)
+})
+
+onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMouseDown, true))
 </script>
 
 <template>
@@ -106,31 +136,29 @@ function onEnter(event: KeyboardEvent) {
     contenteditable="false"
     @click.stop="onWrapperClick"
   >
-    <template v-if="editing">
+    <span class="math-render" title="点击修改 LaTeX" v-html="renderedHtml"></span>
+    <span v-if="failed" class="math-warning" title="LaTeX 语法可能有误">!</span>
+
+    <!-- 浮层不参与排版：公式本身始终按渲染结果占位 -->
+    <span v-if="editing" ref="popover" class="math-popover" @mousedown.stop @click.stop @keydown="onKeydown">
       <textarea
         ref="input"
         v-model="draft"
         class="math-input"
-        :rows="display ? 3 : 1"
+        :rows="display ? 3 : 2"
         spellcheck="false"
-        @keydown.enter="onEnter"
-        @keydown.esc.prevent="cancel"
+        placeholder="输入 LaTeX，不要带 $ 定界符"
       />
-      <span class="math-actions">
-        <button type="button" class="math-btn is-primary" @mousedown.prevent @click.stop="commit">确定</button>
-        <button type="button" class="math-btn" @mousedown.prevent @click.stop="cancel">取消</button>
-      </span>
+      <span class="math-preview" :class="{ 'is-failed': previewFailed }" v-html="previewHtml"></span>
       <span v-if="error" class="math-error">{{ error }}</span>
-    </template>
-    <template v-else>
-      <span class="math-render" title="点击修改 LaTeX" v-html="renderedHtml"></span>
-      <span v-if="failed" class="math-warning" title="LaTeX 语法可能有误">!</span>
-    </template>
+      <span class="math-hint">点击空白处应用 · Esc 取消</span>
+    </span>
   </NodeViewWrapper>
 </template>
 
 <style scoped>
 .math-node {
+  position: relative;
   display: inline-block;
   vertical-align: baseline;
   border-radius: 5px;
@@ -138,7 +166,7 @@ function onEnter(event: KeyboardEvent) {
   max-width: 100%;
 }
 .math-node .math-render {
-  cursor: text;
+  cursor: pointer;
   max-width: 100%;
 }
 .math-node.is-block {
@@ -160,17 +188,6 @@ function onEnter(event: KeyboardEvent) {
 .math-node.is-block[data-align='right'] :deep(.katex-display) {
   text-align: right;
 }
-.math-node.is-editing {
-  display: inline-block;
-  vertical-align: middle;
-  padding: 6px 8px;
-  background: #f8fafc;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-}
-.math-node.is-editing.is-block {
-  display: block;
-}
 .math-node.is-selected,
 .math-node.is-editing {
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.35);
@@ -187,9 +204,29 @@ function onEnter(event: KeyboardEvent) {
   font-weight: 700;
   line-height: 1;
 }
+.math-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max(260px, 100%);
+  max-width: min(380px, 80vw);
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+  cursor: default;
+}
 .math-input {
   width: 100%;
-  min-width: 200px;
   padding: 6px 7px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -200,29 +237,23 @@ function onEnter(event: KeyboardEvent) {
   background: #fff;
   resize: vertical;
 }
-.math-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: 4px;
-}
-.math-btn {
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--border-strong);
+.math-preview {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 4px 6px;
   border-radius: 6px;
-  background: #fff;
-  color: var(--text);
-  font-size: 11.5px;
-  cursor: pointer;
+  background: #f8fafc;
 }
-.math-btn.is-primary {
-  border-color: #6366f1;
-  background: #6366f1;
-  color: #fff;
+.math-preview.is-failed {
+  outline: 1px dashed #dc2626;
 }
 .math-error {
-  margin-top: 3px;
   color: #dc2626;
+  font-size: 11px;
+}
+.math-hint {
+  color: var(--text-3);
   font-size: 11px;
 }
 </style>

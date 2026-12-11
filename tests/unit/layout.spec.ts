@@ -39,6 +39,8 @@ beforeEach(() => {
 
 describe('recognizeQuestionLayout', () => {
   it('把视觉模型返回的块转换成结构化题目文档', async () => {
+    // 独立公式用长表达式：短公式会被并回上一段做行内公式（见下方「短公式并回行内」用例）
+    const longLatex = 'd=\\sqrt{1-S}+\\frac{a_{1}+a_{2}}{b_{1}+b_{2}}-\\sum_{i=1}^{n}\\frac{x_{i}}{y_{i}}'
     reply({
       blocks: [
         {
@@ -53,7 +55,7 @@ describe('recognizeQuestionLayout', () => {
           gapBefore: 2
         },
         { type: 'line', runs: [{ type: 'text', text: '（A）1    （B）2' }] },
-        { type: 'math', latex: 'd=\\sqrt{1-S}', align: 'center', gapBefore: 1 },
+        { type: 'math', latex: longLatex, align: 'center', gapBefore: 1 },
         { type: 'image', bbox: [0.1, 0.2, 0.4, 0.3], width: 0.45, align: 'center' }
       ]
     })
@@ -63,12 +65,13 @@ describe('recognizeQuestionLayout', () => {
 
     expect(blocks).toHaveLength(4)
     expect(blocks[0].type).toBe('paragraph')
-    expect(blocks[0].attrs).toMatchObject({ align: 'left', indent: 1, size: 'large', gapBefore: 2 })
+    // gapBefore 被收敛到 0~1，避免模型随手给的大间距
+    expect(blocks[0].attrs).toMatchObject({ align: 'left', indent: 1, size: 'large', gapBefore: 1 })
     expect(blocks[0].content?.[1]).toEqual({ type: 'mathInline', attrs: { latex: 'f(x)=x^2' } })
     expect(blocks[1].attrs?.gapBefore).toBe(0)
     expect(blocks[2]).toMatchObject({
       type: 'mathBlock',
-      attrs: { latex: 'd=\\sqrt{1-S}', display: true, align: 'center', gapBefore: 1 }
+      attrs: { latex: longLatex, display: true, align: 'center', gapBefore: 1 }
     })
     expect(blocks[3].type).toBe('figure')
     expect(blocks[3].attrs?.src).toMatch(/^data:image\//)
@@ -79,6 +82,54 @@ describe('recognizeQuestionLayout', () => {
     expect(result.text).toContain('10. 已知')
     expect(result.text).toContain('$f(x)=x^2$')
     expect(result.text).toContain('[图片]')
+  })
+
+  it('短公式并回上一段做行内公式，并去掉公式两侧多余空格', async () => {
+    reply({
+      blocks: [
+        { type: 'line', runs: [{ type: 'text', text: '设整数 ' }] },
+        { type: 'math', latex: 'N\\geqslant 2', align: 'center', gapBefore: 1 },
+        { type: 'line', runs: [{ type: 'text', text: ' ，求概率。' }] }
+      ]
+    })
+
+    const result = await recognizeQuestionLayout(ai, IMAGE)
+    const blocks = result.content.content ?? []
+
+    // 短公式并进「设整数」这一段；后续短段落由 mergeContinuationLines 的最小长度保护保留
+    expect(blocks[0].type).toBe('paragraph')
+    const runs = blocks[0].content ?? []
+    expect(runs.some((node) => node.type === 'mathInline' && node.attrs?.latex === 'N\\geqslant 2')).toBe(true)
+    // 中文与公式之间不留空格
+    expect(runs.map((node) => node.text ?? '').join('')).not.toContain('整数 ')
+    expect(blocks.some((node) => node.type === 'mathBlock')).toBe(false)
+  })
+
+  it('上一段以句末标点结尾时，短公式仍单独成段', async () => {    reply({
+      blocks: [
+        { type: 'line', runs: [{ type: 'text', text: '求分布列。' }] },
+        { type: 'math', latex: 'P(X=k)' }
+      ]
+    })
+
+    const result = await recognizeQuestionLayout(ai, IMAGE)
+    const blocks = result.content.content ?? []
+
+    expect(blocks).toHaveLength(2)
+    expect(blocks[1].type).toBe('paragraph')
+    expect(blocks[1].content?.[0]).toMatchObject({ type: 'mathInline' })
+  })
+
+  it('全角标点两侧的单个空格去掉，题号后的空格保留', async () => {
+    reply({
+      blocks: [{ type: 'line', runs: [{ type: 'text', text: '10. 已知在三角形中， AB=3， 求 cos B。' }] }]
+    })
+
+    const result = await recognizeQuestionLayout(ai, IMAGE)
+
+    expect(result.text).toContain('10. 已知')
+    expect(result.text).not.toContain('中， ')
+    expect(result.text).not.toContain('3， 求')
   })
 
   it('兼容带前后说明文字与代码围栏的 JSON', async () => {
@@ -102,7 +153,8 @@ describe('recognizeQuestionLayout', () => {
     const result = await recognizeQuestionLayout(ai, IMAGE)
     const blocks = result.content.content ?? []
     expect(blocks).toHaveLength(2)
-    expect(blocks[0].attrs?.gapBefore).toBe(2)
+    // gapBefore 收敛到 0~1
+    expect(blocks[0].attrs?.gapBefore).toBe(1)
     expect(blocks[1].attrs?.gapBefore).toBe(0)
   })
 
@@ -129,7 +181,8 @@ describe('recognizeQuestionLayout', () => {
       ]
     })
     const result = await recognizeQuestionLayout(ai, IMAGE)
-    expect(result.content.content).toHaveLength(2)
+    // 短公式并回上一段，所以只剩一个段落
+    expect(result.content.content).toHaveLength(1)
     expect(result.warnings.some((item) => item.includes('公式语法可疑'))).toBe(true)
   })
 

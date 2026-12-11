@@ -4,6 +4,7 @@ import type { AiRoute, AnswerBlock, ContentDoc, ContentNode } from '../types'
 import { chat, type ChatMessage } from '../ai'
 import { docToPlainText } from './contentDoc'
 import { loadImage } from './image'
+import { mergeContinuationLines } from './reflow'
 
 export type LayoutAlign = 'left' | 'center' | 'right'
 export type LayoutSize = 'large' | 'normal' | 'small'
@@ -62,6 +63,116 @@ const LAYOUT_MAX_TOKENS = 8192
 /** 输出上限提高后生成更久，超时同步放宽，避免从「截断」变成「超时」 */
 const LAYOUT_TIMEOUT_MS = 180000
 
+const CJK_CHAR = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/
+const SENTENCE_END = /[。！？；：.!?;:]$/
+
+/** 短公式不该独占一行：超过这个长度或含多行结构时，才保留独立公式块 */
+function isShortFormula(latex: string): boolean {
+  const value = latex.trim()
+  if (!value || value.length > 48) return false
+  return !/\\begin|\\\\|\\newline|\\hline/.test(value)
+}
+
+/** 全角标点（，、；：。！？（）等）：它与相邻内容之间不该有空格 */
+const CJK_PUNCT = /[\u3000-\u303f\uff01-\uff65]/
+/** 中日韩文字与全角符号 */
+const CJK_ANY = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/
+
+/**
+ * 去掉中文排版里多余的单个空格：全角标点两侧、或中文与中文之间的空格。
+ * 「10. 已知」这种编号后的空格保留；连续多个空格原样保留——选项列靠它对齐。
+ */
+function tidyCjkSpaces(text: string): string {
+  return text.replace(/\s+/g, (match, offset: number, full: string) => {
+    if (match.length !== 1) return match
+    const before = full[offset - 1] ?? ''
+    const after = full[offset + match.length] ?? ''
+    if (CJK_PUNCT.test(before) || CJK_PUNCT.test(after)) return ''
+    if (CJK_ANY.test(before) && CJK_ANY.test(after)) return ''
+    return match
+  })
+}
+
+/**
+ * 去掉公式两侧的多余空格：中文与公式之间不需要空格，英文/数字之间只留一个。
+ * 正文用 pre-wrap 渲染，模型多给的空格会原样变成大空隙。
+ */
+function trimAroundMath(runs: LayoutRun[]): LayoutRun[] {
+  const out = runs.map((run) => ({ ...run }))
+  for (let i = 0; i < out.length; i += 1) {
+    const run = out[i]
+    if (run.type !== 'text') continue
+    const prev = out[i - 1]
+    const next = out[i + 1]
+    let text = tidyCjkSpaces(run.text)
+    if (prev && prev.type === 'math') {
+      const trimmed = text.replace(/^\s+/, '')
+      if (trimmed) text = CJK_CHAR.test(trimmed[0]) ? trimmed : ` ${trimmed}`
+    }
+    if (next && next.type === 'math') {
+      const trimmed = text.replace(/\s+$/, '')
+      if (trimmed) text = CJK_CHAR.test(trimmed[trimmed.length - 1]) ? trimmed : `${trimmed} `
+    }
+    if (!text.trim() && prev?.type === 'math' && next?.type === 'math') text = ''
+    out[i] = { ...run, text }
+  }
+  return out.filter((run) => run.type === 'math' || run.text !== '')
+}
+
+/** 上一段能否直接接上这个短公式：末尾不是句末标点即可续写 */
+function canAppendInline(prev: LayoutBlock | undefined): prev is Extract<LayoutBlock, { type: 'paragraph' }> {
+  if (!prev || prev.type !== 'paragraph' || !prev.runs.length) return false
+  const last = prev.runs[prev.runs.length - 1]
+  return last.type === 'text' ? !SENTENCE_END.test(last.text.trimEnd()) : true
+}
+
+/** 块里只有一个短公式时返回它的 LaTeX（独立 math 块或只含一个公式的段落），否则返回 null */
+function shortMathOf(block: LayoutBlock): string | null {
+  if (block.type === 'math') return isShortFormula(block.latex) ? block.latex : null
+  if (block.type === 'paragraph' && block.runs.length === 1) {
+    const run = block.runs[0]
+    if (run.type === 'math' && !run.display && isShortFormula(run.latex)) return run.latex
+  }
+  return null
+}
+
+/**
+ * 识别后的重排：短公式并回上一段做行内公式（消除莫名换行与整块留白），
+ * 清理公式两侧空格，并把模型随手给的 gapBefore 收敛到 0~1。
+ */
+function normalizeLayoutBlocks(blocks: LayoutBlock[]): LayoutBlock[] {
+  const out: LayoutBlock[] = []
+  for (const block of blocks) {
+    const shortLatex = shortMathOf(block)
+    if (shortLatex) {
+      const inline: LayoutRun = { type: 'math', latex: shortLatex, display: false }
+      const prev = out[out.length - 1]
+      if (canAppendInline(prev)) {
+        out[out.length - 1] = { ...prev, runs: trimAroundMath([...prev.runs, inline]) }
+      } else {
+        out.push({
+          type: 'paragraph',
+          runs: [inline],
+          align: block.align,
+          indent: 0,
+          size: block.size,
+          gapBefore: 0
+        })
+      }
+      continue
+    }
+
+    if (block.type === 'paragraph') {
+      out.push({ ...block, runs: trimAroundMath(block.runs), gapBefore: Math.min(1, block.gapBefore) })
+    } else if (block.type === 'math') {
+      out.push({ ...block, gapBefore: Math.min(1, block.gapBefore) })
+    } else {
+      out.push(block)
+    }
+  }
+  return out
+}
+
 /** 调用视觉模型识别一道题，并转换成带版式信息的结构化内容 */
 export async function recognizeQuestionLayout(route: AiRoute, imageDataUrl: string): Promise<LayoutResult> {
   const messages: ChatMessage[] = [
@@ -81,10 +192,12 @@ export async function recognizeQuestionLayout(route: AiRoute, imageDataUrl: stri
   })
   const blocks = parseLayoutBlocks(raw)
   if (!blocks.length) throw new Error('模型未返回可用的题目内容')
-  const built = await buildContentDoc(blocks, imageDataUrl)
+  const built = await buildContentDoc(normalizeLayoutBlocks(blocks), imageDataUrl)
+  // 合并被模型拆开的续行：识别结果直接落库，不再依赖打开文档时才整理
+  const merged = mergeContinuationLines(built.doc)
   return {
-    content: built.doc,
-    text: docToPlainText(built.doc),
+    content: merged.doc,
+    text: docToPlainText(merged.doc),
     warnings: built.warnings,
     mathCount: built.mathCount,
     figureCount: built.figureCount,

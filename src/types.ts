@@ -54,9 +54,30 @@ export interface AnswerImageBlock {
   /** 图片显示宽度占答案区宽度的比例（0.1~1） */
   width: number
   align: 'left' | 'center' | 'right'
+  /** 图片上方间距（行数，0~3） */
+  gapBefore?: number
 }
 
 export type AnswerBlock = AnswerTextBlock | AnswerImageBlock
+
+/** 图文块：题目区与答案区共用同一套展示与调整（文字走 renderMathText，图片走 FigureBlock） */
+export interface RichTextBlock {
+  type: 'text'
+  text: string
+}
+
+export interface RichImageBlock {
+  type: 'image'
+  /** 已裁好的图片（题目图形）；没有时按 bbox 从原图裁剪显示（答案图片块） */
+  src?: string
+  bbox?: [number, number, number, number] | null
+  width: number
+  align: 'left' | 'center' | 'right'
+  gapBefore?: number
+  unresolved?: boolean
+}
+
+export type RichBlock = RichTextBlock | RichImageBlock
 
 /** 题目列表用摘要：不含图片字节与题目文档，避免题库全量把图片读进内存 */
 export interface QuestionSummary {

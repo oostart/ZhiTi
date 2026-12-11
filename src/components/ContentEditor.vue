@@ -135,7 +135,8 @@ onBeforeUnmount(() => {
   font-family: 'SimSun', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', serif;
   font-size: var(--paper-base-size, 17px);
   line-height: var(--paper-line-height, 1.95);
-  white-space: pre-wrap;
+  /* 与答案区保持一致：不原样保留空格，公式前后不再多出空白 */
+  white-space: normal;
   word-break: break-word;
 }
 .content-editor--paper :deep(.content-editor-body p) {
@@ -163,20 +164,38 @@ onBeforeUnmount(() => {
   font-size: 0.86em;
 }
 .content-editor--paper :deep(.content-editor-body p[data-gap-before='1']) {
-  margin-top: 1.95em;
+  margin-top: 0.9em;
 }
 .content-editor--paper :deep(.content-editor-body p[data-gap-before='2']) {
-  margin-top: 3.9em;
+  margin-top: 1.8em;
 }
 .content-editor--paper :deep(.content-editor-body p[data-gap-before='3']) {
-  margin-top: 5.85em;
+  margin-top: 2.7em;
+}
+/* 纸张视图：公式与图形的展示参数和答案区（.paper-richtext / .answer-block-text）保持一致 */
+.content-editor--paper :deep(.katex) {
+  font-size: 1.05em;
+}
+.content-editor--paper :deep(.katex-display) {
+  margin: 0.35em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.content-editor--paper :deep(.math-node) {
+  padding: 0;
 }
 .content-editor--paper :deep(.math-node.is-block) {
   background: transparent;
   border: 0;
   padding: 0;
+  margin: 0;
 }
 .content-editor--paper :deep(.figure-node) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.content-editor--paper :deep(.figure-block) {
   background: transparent;
   border: 0;
   padding: 0;
@@ -185,12 +204,6 @@ onBeforeUnmount(() => {
   outline: 1px dashed var(--border);
   outline-offset: 4px;
   border-radius: 4px;
-}
-.content-editor--paper :deep(.figure-bar) {
-  display: none;
-}
-.content-editor--paper:not(.content-editor--readonly) :deep(.figure-bar) {
-  display: flex;
 }
 .content-editor--readonly :deep(.content-editor-body) {
   cursor: default;

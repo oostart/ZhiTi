@@ -1,4 +1,4 @@
-import type { ContentDoc } from '../types'
+import type { ContentDoc, ContentNode, RichBlock, RichImageBlock } from '../types'
 
 /**
  * 题目文档的纯结构工具：不依赖 KaTeX 等渲染库，
@@ -65,4 +65,119 @@ export function summarizeContent(doc: ContentDoc | undefined | null): {
     }
   }
   return result
+}
+
+/** 整行独立公式：$$...$$（行首行尾不允许多余空白，保证来回转换一字不差） */
+const DISPLAY_LINE = /^\$\$([\s\S]+?)\$\$$/
+/** 行内公式：$...$ */
+const INLINE_MATH = /\$([^$\n]+?)\$/g
+
+function figureToBlock(node: ContentNode): RichImageBlock {
+  const attrs = node.attrs ?? {}
+  const raw = attrs.bbox
+  const bbox =
+    Array.isArray(raw) && raw.length >= 4
+      ? (raw.slice(0, 4).map((value) => Number(value)) as [number, number, number, number])
+      : null
+  const align = attrs.align === 'left' || attrs.align === 'right' ? attrs.align : 'center'
+  return {
+    type: 'image',
+    src: typeof attrs.src === 'string' ? attrs.src : '',
+    bbox,
+    width: Number(attrs.width ?? 1) || 1,
+    align,
+    gapBefore: Number(attrs.gapBefore ?? 1),
+    unresolved: !!attrs.unresolved
+  }
+}
+
+function blockToFigure(block: RichImageBlock): ContentNode {
+  return {
+    type: 'figure',
+    attrs: {
+      src: block.src ?? '',
+      bbox: block.bbox ?? null,
+      unresolved: !!block.unresolved,
+      width: block.width,
+      align: block.align,
+      gapBefore: block.gapBefore ?? 1
+    }
+  }
+}
+
+/**
+ * 题目文档 → 图文块：与答案区同一套渲染。
+ * 连续的段落/独立公式合并成一个文字块（换行保留），图形按原位置变成图片块。
+ * 空段落也保留成空行，保证「文本 → 文档 → 文本」来回不丢内容。
+ */
+export function docToBlocks(doc: ContentDoc | undefined | null): RichBlock[] {
+  const blocks: RichBlock[] = []
+  let pending: string[] = []
+  const flush = () => {
+    if (pending.length) blocks.push({ type: 'text', text: pending.join('\n') })
+    pending = []
+  }
+
+  for (const node of doc?.content ?? []) {
+    if (node.type === 'paragraph') {
+      let line = ''
+      for (const child of node.content ?? []) {
+        if (child.type === 'text') line += (child.text ?? '').replace(/\u2060/g, '')
+        else if (child.type === 'mathInline') line += `$${child.attrs?.latex ?? ''}$`
+      }
+      pending.push(line)
+    } else if (node.type === 'mathBlock') {
+      const latex = String(node.attrs?.latex ?? '')
+      if (latex.trim()) pending.push(`$$${latex}$$`)
+    } else if (node.type === 'figure') {
+      flush()
+      blocks.push(figureToBlock(node))
+    }
+  }
+  flush()
+  return blocks
+}
+
+/**
+ * 一行文本 → 段落节点（行内 $...$ 拆成公式节点；整行 $$...$$ 变成独立公式节点）。
+ * 公式内容按原样保存，保证「文本 → 文档 → 文本」来回一字不差。
+ */
+function lineToNode(line: string): ContentNode {
+  const display = line.match(DISPLAY_LINE)
+  if (display) return { type: 'mathBlock', attrs: { latex: display[1] } }
+
+  const children: ContentNode[] = []
+  let lastIndex = 0
+  INLINE_MATH.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = INLINE_MATH.exec(line))) {
+    if (match.index > lastIndex) children.push({ type: 'text', text: line.slice(lastIndex, match.index) })
+    children.push({ type: 'mathInline', attrs: { latex: match[1] } })
+    lastIndex = match.index + match[0].length
+  }
+  if (lastIndex < line.length) children.push({ type: 'text', text: line.slice(lastIndex) })
+  return { type: 'paragraph', content: children }
+}
+
+/** 图文块 → 题目文档：文字块按行拆成段落/公式节点，图片块变回图形节点 */
+export function blocksToDoc(blocks: RichBlock[]): ContentDoc {
+  const content: ContentNode[] = []
+  for (const block of blocks) {
+    if (block.type === 'text') {
+      for (const line of block.text.replace(/\r\n/g, '\n').split('\n')) {
+        content.push(lineToNode(line))
+      }
+    } else {
+      content.push(blockToFigure(block))
+    }
+  }
+  return { type: 'doc', content }
+}
+
+/** 图文块里的全部文字（图形不进文本，编辑时作为附图） */
+export function blocksToText(blocks: RichBlock[]): string {
+  return blocks
+    .filter((block): block is Extract<RichBlock, { type: 'text' }> => block.type === 'text')
+    .map((block) => block.text)
+    .join('\n')
 }

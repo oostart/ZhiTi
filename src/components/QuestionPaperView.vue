@@ -1,15 +1,24 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { Brain, Image as ImageIcon, ImagePlus, Loader2, Save, Sparkles, Tag, Trash2, X } from 'lucide-vue-next'
-import ContentEditor from './ContentEditor.vue'
+import RichContent from './RichContent.vue'
 import AppModal from './AppModal.vue'
 import PaperSourceViewer from './PaperSourceViewer.vue'
 import { compressImage } from '../utils/image'
 import { hasContentDoc } from '../utils/layout'
+import { blocksToDoc, blocksToText, docToBlocks } from '../utils/contentDoc'
 import { renderMathText } from '../utils/mathText'
 import { normalizeNumberedList } from '../utils/text'
 import { toast } from '../composables/toast'
-import { DIFFICULTY_LABELS, QUESTION_TYPES, type AnswerBlock, type AnswerImageBlock, type ContentDoc } from '../types'
+import {
+  DIFFICULTY_LABELS,
+  QUESTION_TYPES,
+  type AnswerBlock,
+  type AnswerImageBlock,
+  type ContentDoc,
+  type RichBlock,
+  type RichImageBlock
+} from '../types'
 
 const props = defineProps<{
   modelValue: ContentDoc
@@ -39,6 +48,7 @@ const emit = defineEmits<{
   (event: 'delete'): void
   (event: 'update:answer', value: string): void
   (event: 'update:answer-image', value: string): void
+  (event: 'update:answer-blocks', value: AnswerBlock[]): void
   (event: 'update:analysis', value: string): void
   (event: 'update:knowledge', value: string[]): void
   (event: 'update:question-type', value: string): void
@@ -57,81 +67,67 @@ function onDifficultyChange(event: Event) {
 
 const sourceOpen = ref(false)
 const knowledgeInput = ref('')
-const answerBox = ref<HTMLTextAreaElement | null>(null)
 const answerFileInput = ref<HTMLInputElement | null>(null)
 const analysisBox = ref<HTMLTextAreaElement | null>(null)
-const answerEditing = ref(false)
 const analysisEditing = ref(false)
-const figurePreview = ref<AnswerImageBlock | null>(null)
-const answerImageRatio = ref(0)
 const pendingImage = ref('')
 
-const answerHtml = computed(() => renderMathText(normalizeNumberedList(props.answer)))
 const analysisHtml = computed(() => renderMathText(normalizeNumberedList(props.analysis)))
 /** 文档内识别或后台识别进行中：空状态里的「AI识别」按钮直接转圈 */
 const recognizingBusy = computed(() => props.recognizing || props.backgroundRecognizing)
-const figurePreviewStyle = computed(() => (figurePreview.value ? figureStyle(figurePreview.value, true) : {}))
-const answerFigures = computed(() =>
-  props.answerBlocks.filter((block): block is AnswerImageBlock => block.type === 'image')
-)
-const hasAnswerContent = computed(() => !!props.answer.trim() || props.answerBlocks.length > 0)
 const hasContent = computed(() => hasContentDoc(props.modelValue))
 
-/** 图片块按 answerImage 的相对坐标裁剪渲染，避免把同一张图再存一份 */
-function figureStyle(block: AnswerImageBlock, full = false): Record<string, string> {
-  const [x, y, w, h] = block.bbox
-  const ratio = answerImageRatio.value || 4 / 3
-  const safeW = Math.min(1, Math.max(0.01, w))
-  const safeH = Math.min(1, Math.max(0.01, h))
-  const percent = (start: number, size: number) => (size >= 1 ? 0 : (Math.min(start, 1 - size) / (1 - size)) * 100)
-  return {
-    width: full ? '100%' : `${Math.round(Math.min(1, Math.max(0.1, block.width)) * 100)}%`,
-    aspectRatio: `${safeW * ratio} / ${safeH}`,
-    backgroundImage: `url("${props.answerImage}")`,
-    backgroundSize: `${100 / safeW}% ${100 / safeH}%`,
-    backgroundPosition: `${percent(x, safeW)}% ${percent(y, safeH)}%`,
-    backgroundRepeat: 'no-repeat'
-  }
+/** 题目区与答案区共用 RichContent：题目文档先转成图文块，展示与编辑都走同一套 */
+const questionBlocks = computed(() => docToBlocks(props.modelValue))
+const questionText = computed(() => blocksToText(questionBlocks.value))
+
+function emitQuestionBlocks(blocks: RichBlock[]) {
+  emit('update:modelValue', blocksToDoc(blocks))
 }
 
-function figureRowStyle(block: AnswerImageBlock): Record<string, string> {
-  return {
-    justifyContent: block.align === 'center' ? 'center' : block.align === 'right' ? 'flex-end' : 'flex-start'
-  }
+/** 手动编辑按纯文本保存：文字在前，原有图形保留为附图 */
+function updateQuestionText(value: string) {
+  const figures = questionBlocks.value.filter((block): block is RichImageBlock => block.type === 'image')
+  emitQuestionBlocks(value.trim() ? [{ type: 'text', text: value }, ...figures] : figures)
 }
 
-function blockHtml(text: string): string {
-  return renderMathText(normalizeNumberedList(text))
+function updateQuestionBlock(index: number, patch: Partial<RichImageBlock>) {
+  const next = questionBlocks.value.map((block, position) => {
+    if (position !== index || block.type !== 'image') return block
+    return { ...block, ...patch }
+  })
+  emitQuestionBlocks(next)
 }
 
-watch(
-  () => props.answerImage,
-  (src) => {
-    answerImageRatio.value = 0
-    if (!src) return
-    const image = new Image()
-    image.onload = () => {
-      if (props.answerImage === src) answerImageRatio.value = image.naturalWidth / image.naturalHeight || 0
-    }
-    image.src = src
-  },
-  { immediate: true }
-)
+function removeQuestionBlock(index: number) {
+  emitQuestionBlocks(questionBlocks.value.filter((_, position) => position !== index))
+}
 
-function update(value: ContentDoc) {
-  emit('update:modelValue', value)
+/** 答案图片块：只写回答案支持的字段 */
+function updateAnswerBlock(index: number, patch: Partial<RichImageBlock>) {
+  const next = props.answerBlocks.map((block, position) => {
+    if (position !== index || block.type !== 'image') return block
+    const updated: AnswerImageBlock = { ...block }
+    if (patch.width !== undefined) updated.width = patch.width
+    if (patch.align !== undefined) updated.align = patch.align
+    if (patch.gapBefore !== undefined) updated.gapBefore = patch.gapBefore
+    if (patch.bbox) updated.bbox = patch.bbox
+    return updated
+  })
+  emit('update:answer-blocks', next)
+}
+
+function removeAnswerBlock(index: number) {
+  emit(
+    'update:answer-blocks',
+    props.answerBlocks.filter((_, position) => position !== index)
+  )
 }
 
 function grow(element: HTMLTextAreaElement | null) {
   if (!element) return
   element.style.height = 'auto'
   element.style.height = `${element.scrollHeight}px`
-}
-
-function onAnswerInput(event: Event) {
-  const element = event.target as HTMLTextAreaElement
-  emit('update:answer', element.value)
-  grow(element)
 }
 
 function readAsDataUrl(file: Blob): Promise<string> {
@@ -229,22 +225,9 @@ function removeKnowledge(name: string) {
 }
 
 watch(
-  () => props.answer,
-  () => nextTick(() => grow(answerBox.value))
-)
-watch(
   () => props.analysis,
   () => nextTick(() => grow(analysisBox.value))
 )
-watch(answerEditing, (editing) => {
-  if (!editing) return
-  nextTick(() => {
-    const box = answerBox.value
-    box?.focus()
-    box?.setSelectionRange(box.value.length, box.value.length)
-    grow(box)
-  })
-})
 watch(analysisEditing, (editing) => {
   if (!editing) return
   nextTick(() => {
@@ -256,7 +239,6 @@ watch(analysisEditing, (editing) => {
 })
 onMounted(() =>
   nextTick(() => {
-    grow(answerBox.value)
     grow(analysisBox.value)
   })
 )
@@ -328,12 +310,20 @@ onMounted(() =>
                 <Loader2 :size="12" class="spin" /> {{ props.recognizeStatus }}
               </div>
 
-              <ContentEditor
-                :model-value="props.modelValue"
-                :source-image="props.image"
-                variant="paper"
-                @update:model-value="update"
-              />
+              <div class="paper-question-body">
+                <RichContent
+                  :text="questionText"
+                  :blocks="questionBlocks"
+                  :source-image="props.image"
+                  :crop-to-data-url="true"
+                  placeholder="尚未填写，可点击上方「AI识别」或直接在此输入"
+                  figure-label="题目图形"
+                  figure-caption="题目附图"
+                  @update:text="updateQuestionText"
+                  @update:block="updateQuestionBlock"
+                  @remove:block="removeQuestionBlock"
+                />
+              </div>
 
               <div class="paper-divider"><span>教师参考</span></div>
 
@@ -380,73 +370,17 @@ onMounted(() =>
                   <Loader2 :size="12" class="spin" /> 正在识别图片中的文字与公式…
                 </div>
                 <div class="paper-answer-body" tabindex="0" @paste="onAnswerPaste">
-                  <template v-if="!answerEditing">
-                    <div
-                      class="paper-answer-view"
-                      :class="{ 'is-empty': !hasAnswerContent }"
-                      title="点击可编辑"
-                      @click="answerEditing = true"
-                    >
-                      <div v-if="props.answerBlocks.length" class="answer-blocks">
-                        <template v-for="(block, index) in props.answerBlocks" :key="index">
-                          <div
-                            v-if="block.type === 'text' && block.text"
-                            class="answer-block-text"
-                            v-html="blockHtml(block.text)"
-                          />
-                          <div
-                            v-else-if="block.type === 'image'"
-                            class="answer-figure-row"
-                            :style="figureRowStyle(block)"
-                          >
-                            <button
-                              type="button"
-                              class="answer-figure"
-                              :style="figureStyle(block)"
-                              title="点击放大预览"
-                              @click.stop="figurePreview = block"
-                            />
-                          </div>
-                        </template>
-                      </div>
-                      <div v-else-if="props.answer.trim()" class="paper-richtext" v-html="answerHtml" />
-                      <span v-else class="paper-placeholder">尚未填写，可直接输入；粘贴截图会保存为答案原图</span>
-                    </div>
-                  </template>
-                  <template v-else>
-                    <div v-if="answerFigures.length" class="paper-answer-edit-note">
-                      手动编辑按纯文本保存；答案中的
-                      {{ answerFigures.length }} 张图会保留在下方作为附图，图片与文字的原始相对位置可能改变。
-                    </div>
-                    <textarea
-                      ref="answerBox"
-                      class="paper-textarea"
-                      :value="props.answer"
-                      rows="2"
-                      spellcheck="false"
-                      placeholder="尚未填写，可直接输入；粘贴截图会保存为答案原图"
-                      @input="onAnswerInput"
-                      @blur="answerEditing = false"
-                    />
-                    <div v-if="answerFigures.length" class="answer-blocks answer-blocks--editing">
-                      <div class="answer-figure-caption">答案附图</div>
-                      <div
-                        v-for="(figure, index) in answerFigures"
-                        :key="'figure' + index"
-                        class="answer-figure-row"
-                        :style="figureRowStyle(figure)"
-                      >
-                        <button
-                          type="button"
-                          class="answer-figure"
-                          :style="figureStyle(figure)"
-                          title="点击放大预览"
-                          @mousedown.prevent
-                          @click.stop="figurePreview = figure"
-                        />
-                      </div>
-                    </div>
-                  </template>
+                  <RichContent
+                    :text="props.answer"
+                    :blocks="props.answerBlocks"
+                    :source-image="props.answerImage"
+                    placeholder="尚未填写，可直接输入；粘贴截图会保存为答案原图"
+                    figure-label="答案图"
+                    figure-caption="答案附图"
+                    @update:text="(value) => emit('update:answer', value)"
+                    @update:block="updateAnswerBlock"
+                    @remove:block="removeAnswerBlock"
+                  />
                 </div>
               </section>
 
@@ -541,10 +475,6 @@ onMounted(() =>
             <button class="btn" @click="pendingImage = ''">取消</button>
             <button class="btn btn-primary" @click="confirmReplaceWithImage">替换为图片</button>
           </template>
-        </AppModal>
-
-        <AppModal v-if="figurePreview" title="答案插图预览" :width="760" :z-index="1060" @close="figurePreview = null">
-          <div class="paper-answer-figure-preview" :style="figurePreviewStyle" />
         </AppModal>
       </div>
     </div>
@@ -755,6 +685,12 @@ onMounted(() =>
 .paper-file-input {
   display: none;
 }
+/* 题目区与答案区共用 RichContent：字号行高在这里统一给出，组件内只继承 */
+.paper-question-body,
+.paper-answer-body {
+  font-size: 15px;
+  line-height: 1.9;
+}
 .paper-answer-body {
   outline: none;
 }
@@ -811,71 +747,6 @@ onMounted(() =>
   margin: 0.35em 0;
   overflow-x: auto;
   overflow-y: hidden;
-}
-.answer-blocks {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  color: #1a1a1a;
-  font-size: 15px;
-  line-height: 1.9;
-}
-.answer-blocks--editing {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--border);
-}
-.answer-block-text {
-  word-break: break-word;
-}
-.answer-block-text :deep(.katex) {
-  font-size: 1.05em;
-}
-.answer-block-text :deep(.katex-display) {
-  margin: 0.35em 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-.answer-figure-row {
-  display: flex;
-  width: 100%;
-  margin: 4px 0;
-}
-.answer-figure {
-  display: block;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background-color: #fff;
-  cursor: zoom-in;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-}
-.answer-figure:hover {
-  border-color: #a5a0f5;
-  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.12);
-}
-.answer-figure-caption {
-  margin-bottom: 2px;
-  color: var(--text-3);
-  font-size: 12px;
-}
-.paper-answer-edit-note {
-  margin-bottom: 6px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 12px;
-  line-height: 1.6;
-}
-.paper-answer-figure-preview {
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background-color: #fff;
 }
 .paper-placeholder {
   color: #a2a9b8;

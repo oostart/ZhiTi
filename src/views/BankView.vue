@@ -672,6 +672,12 @@ function updateAnswer(value: string) {
   dirty.value = true
 }
 
+function updateAnswerBlocks(value: AnswerBlock[]) {
+  if (!draft.value) return
+  draft.value.answerBlocks = value.length ? value : undefined
+  dirty.value = true
+}
+
 function updateAnswerImage(value: string) {
   if (!draft.value) return
   const next = value || undefined
@@ -1221,6 +1227,7 @@ onBeforeUnmount(() => {
       @update:model-value="updateContent"
       @update:answer="updateAnswer"
       @update:answer-image="updateAnswerImage"
+      @update:answer-blocks="updateAnswerBlocks"
       @update:analysis="updateAnalysis"
       @update:knowledge="updateKnowledge"
       @update:question-type="updateQuestionType"

@@ -1,7 +1,8 @@
 import type { ContentDoc, ContentNode } from '../types'
 
 const WORD_JOINER = '\u2060'
-const TERMINAL = /[。！？；：]$/
+/** 句末标点：到这里一段话结束，下一行不合并；冒号、逗号后面仍是同一句 */
+const TERMINAL = /[。！？；.!?;]$/
 const STRUCTURAL =
   /^(?:[(（]?[A-Da-d][)）.、]|[(（]\d+[)）]|\d+[.、]|[①-⑩]|第\s*\d+|注[：:]|解析[：:]|答案[：:]|解[：:])/
 
@@ -24,7 +25,7 @@ function canMerge(prev: ContentNode, next: ContentNode): boolean {
   if (!last || last.type !== 'text') return false
 
   const prevPlain = plainOf(prev).trimEnd()
-  if (prevPlain.length < 16) return false
+  if (prevPlain.length < 6) return false
   if (TERMINAL.test(prevPlain)) return false
 
   const nextPlain = plainOf(next).trimStart()
