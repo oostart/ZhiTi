@@ -705,11 +705,6 @@ onBeforeUnmount(() => {
           <span v-if="generating && generatingLabel" class="cut-action-status">{{ generatingLabel }}</span>
         </div>
       </div>
-
-      <div class="cut-statusbar">
-        拖拽框选题目区域（可连续多次、可跨页），点「创建题目」后会在后台 AI 识别题目文档，题库卡片会显示「识别中」；只框一个区域时可「作为答案」填入已有题目。空格 +
-        拖动平移，Ctrl + 滚轮缩放，按 <span class="kbd">?</span> 查看全部快捷键。
-      </div>
     </div>
   </div>
 </template>
@@ -899,15 +894,6 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   color: var(--accent);
-}
-.cut-statusbar {
-  flex-shrink: 0;
-  padding: 8px 18px;
-  font-size: 12px;
-  color: var(--text-3);
-  background: #fff;
-  border-top: 1px solid var(--border);
-  line-height: 1.6;
 }
 .soon-badge {
   margin-left: 4px;
