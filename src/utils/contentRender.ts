@@ -38,142 +38,6 @@ const CANVAS_LIMIT = 16000
 /** 导出图片的最大边长：足够 200DPI 排版，同时避免超大图片拖垮整张 SVG */
 const MAX_FIGURE_PX = 1600
 
-/**
- * 只复制排版真正需要的计算样式。
- * html-to-image 默认会为每个节点复制全部计算属性，题目文档含大量公式节点时会让 SVG 膨胀数倍、
- * 渲染直接超时；这里保留常用排版属性，并补上 KaTeX 样式表里实际用到的全部属性
- * （尤其是 -webkit-clip-path / text-rendering / 上下标定位相关），公式才不会走形。
- */
-const STYLE_PROPERTIES = [
-  'display',
-  'position',
-  'top',
-  'right',
-  'bottom',
-  'left',
-  'width',
-  'height',
-  'min-width',
-  'max-width',
-  'min-height',
-  'max-height',
-  'margin',
-  'margin-top',
-  'margin-right',
-  'margin-bottom',
-  'margin-left',
-  'padding',
-  'padding-top',
-  'padding-right',
-  'padding-bottom',
-  'padding-left',
-  'border',
-  'border-top',
-  'border-right',
-  'border-bottom',
-  'border-left',
-  'border-width',
-  'border-style',
-  'border-color',
-  'border-top-width',
-  'border-right-width',
-  'border-bottom-width',
-  'border-left-width',
-  'border-top-style',
-  'border-right-style',
-  'border-bottom-style',
-  'border-left-style',
-  'border-top-color',
-  'border-right-color',
-  'border-bottom-color',
-  'border-left-color',
-  'border-radius',
-  'border-collapse',
-  'box-sizing',
-  'font',
-  'font-family',
-  'font-size',
-  'font-style',
-  'font-weight',
-  'font-variant',
-  'font-stretch',
-  'font-kerning',
-  'font-synthesis',
-  'font-feature-settings',
-  'font-variation-settings',
-  'line-height',
-  'letter-spacing',
-  'word-spacing',
-  'text-align',
-  'text-indent',
-  'text-transform',
-  'text-rendering',
-  'text-overflow',
-  'text-size-adjust',
-  'text-decoration-line',
-  'text-decoration-style',
-  'text-decoration-color',
-  'white-space',
-  'word-break',
-  'overflow-wrap',
-  'line-break',
-  'overflow',
-  'overflow-x',
-  'overflow-y',
-  'vertical-align',
-  'color',
-  'background-color',
-  'background-image',
-  'background-position',
-  'background-size',
-  'background-repeat',
-  'flex',
-  'flex-direction',
-  'flex-wrap',
-  'align-items',
-  'align-content',
-  'justify-content',
-  'flex-grow',
-  'flex-shrink',
-  'flex-basis',
-  'gap',
-  'row-gap',
-  'column-gap',
-  'transform',
-  'transform-origin',
-  'opacity',
-  'z-index',
-  'visibility',
-  'direction',
-  'unicode-bidi',
-  'list-style-type',
-  'float',
-  'clear',
-  'object-fit',
-  'object-position',
-  'aspect-ratio',
-  'clip',
-  'clip-path',
-  '-webkit-clip-path',
-  'writing-mode',
-  'text-orientation',
-  'table-layout',
-  'content',
-  'counter-increment',
-  'counter-reset',
-  'fill',
-  'fill-opacity',
-  'fill-rule',
-  'stroke',
-  'stroke-width',
-  'stroke-dasharray',
-  'stroke-dashoffset',
-  'stroke-linecap',
-  'stroke-linejoin',
-  'stroke-miterlimit',
-  'stroke-opacity'
-]
-
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -202,7 +66,7 @@ async function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
   return withTimeout(loadImage(src), IMAGE_PREPARE_MS, '图片加载超时').catch(() => null)
 }
 
-/** 等待图片解码；已完成的图片直接放行，异常图片最多等 5 秒 */
+/** 等待图片解码；已完成的图片直接放行，异常图片最多等 IMAGE_WAIT_MS */
 async function waitImages(root: HTMLElement): Promise<void> {
   const images = Array.from(root.querySelectorAll('img'))
   await Promise.all(
@@ -457,11 +321,9 @@ async function captureCanvas(
 ): Promise<{ canvas: HTMLCanvasElement; breaks: number[] }> {
   const fontEmbedCSS = await fontEmbedCss(root)
   const { toSvg } = await loadHtmlToImage()
-  const svg = await toSvg(root, {
-    fontEmbedCSS,
-    preferredFontFormat: 'woff2',
-    includeStyleProperties: STYLE_PROPERTIES
-  })
+  // 不传 includeStyleProperties：复制全部计算样式，导出与页面逐像素一致。
+  // （实测整页 SVG 约 6MB、截图约 1 秒，可接受；只复制部分属性反而会让公式上下标错位。）
+  const svg = await toSvg(root, { fontEmbedCSS, preferredFontFormat: 'woff2' })
   const image = await loadImage(svg)
 
   const width = Math.max(1, root.offsetWidth)

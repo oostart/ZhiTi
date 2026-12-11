@@ -123,3 +123,15 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* 公式字体与正文统一：普通文字、数字、化学式改用正文同款字体，
+   变量（.mathnormal/.mathit）与花体、黑体等特殊字体仍用 KaTeX 自带字体。
+   缺字时回退到 KaTeX_Main，避免数学符号显示成方框。 */
+.katex {
+  font-family: 'SimSun', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', KaTeX_Main, serif;
+}
+.katex .textrm,
+.katex .mainrm,
+.katex .mathbf {
+  font-family: inherit;
+}
