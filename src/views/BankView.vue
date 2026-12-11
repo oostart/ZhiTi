@@ -248,6 +248,28 @@ const hasFilters = computed(
     )
 )
 const filterOpen = ref(false)
+/** 面板内已展开的下拉：下一次点击只把它收起，避免点在框内空白处时又弹出新的下拉 */
+let openedFilterSelect: HTMLSelectElement | null = null
+
+function onFilterGridDown(event: MouseEvent) {
+  const target = event.target
+  const select = target instanceof HTMLSelectElement ? target : null
+  if (openedFilterSelect) {
+    // 已有下拉展开：本次点击只负责收起它，不再打开新的下拉
+    if (select) event.preventDefault()
+    openedFilterSelect = null
+    return
+  }
+  if (select) openedFilterSelect = select
+}
+
+function closeFilterSelect() {
+  openedFilterSelect = null
+}
+
+watch(filterOpen, (open) => {
+  if (!open) openedFilterSelect = null
+})
 const activeFilters = computed<{ label: string; clear: () => void }[]>(() => {
   const chips: { label: string; clear: () => void }[] = []
   if (keyword.value.trim()) chips.push({ label: `关键词：${keyword.value.trim()}`, clear: () => (keyword.value = '') })
@@ -915,7 +937,7 @@ onBeforeUnmount(() => {
 
             <div v-if="filterOpen" class="filter-backdrop" @click="filterOpen = false" />
             <div v-if="filterOpen" class="filter-popover">
-              <div class="filter-grid">
+              <div class="filter-grid" @mousedown="onFilterGridDown" @change="closeFilterSelect" @focusout="closeFilterSelect">
                 <label class="filter-field">
                   <span>学科</span>
                   <select v-model="filterSubject" class="select">

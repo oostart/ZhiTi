@@ -229,11 +229,36 @@ function onStagePointerUp(event: PointerEvent) {
 }
 
 function onKeyDown(event: KeyboardEvent) {
+  // Esc：取消当前框选（正在拖的框 + 已框选待处理的区域）
+  if (event.key === 'Escape') {
+    if (dragStart || draftBox.value || pendingBoxes.value.length || regionMenuOpen.value) {
+      dragStart = null
+      clearPending()
+      event.preventDefault()
+    }
+    return
+  }
+  // PgUp / PgDn：翻页
+  if (event.key === 'PageUp' || event.key === 'PageDown') {
+    if (isTypingTarget(event.target)) return
+    event.preventDefault()
+    if (event.key === 'PageDown') nextPage()
+    else prevPage()
+    return
+  }
   if (event.code !== 'Space') return
   if (isTypingTarget(event.target)) return
   // 阻止空格滚动页面/触发焦点按钮，改为进入平移模式
   event.preventDefault()
   if (!event.repeat) spaceHeld.value = true
+}
+
+/** Ctrl + 滚轮：缩放画布 */
+function onStageWheel(event: WheelEvent) {
+  if (!event.ctrlKey) return
+  event.preventDefault()
+  const step = event.deltaY < 0 ? 0.2 : -0.2
+  zoom.value = Math.min(2, Math.max(0.6, Math.round((zoom.value + step) * 10) / 10))
 }
 
 function onKeyUp(event: KeyboardEvent) {
@@ -493,6 +518,7 @@ onBeforeUnmount(() => {
         @pointerup="onStagePointerUp"
         @pointerleave="onStagePointerUp"
         @pointercancel="onStagePointerUp"
+        @wheel="onStageWheel"
       >
         <div v-if="!ui.activePaperId" class="empty" style="margin: auto">
           <div class="empty-icon"><Scissors :size="24" /></div>
