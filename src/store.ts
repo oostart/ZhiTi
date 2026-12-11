@@ -29,7 +29,8 @@ export interface PendingAnswer {
   /** 会话内唯一 id，用作渲染 key；界面编号按数组顺序实时重排 */
   id: number
   paperId: number
-  region: Region
+  /** 一个答案可由多个框选区域合并而成，识别时按页码与位置拼接 */
+  regions: Region[]
   createdAt: string
 }
 
@@ -203,12 +204,12 @@ export function resetBatchLayout(): void {
 }
 
 /** 新增一个待处理答案框，并设为当前操作项 */
-export function addPendingAnswer(paperId: number, region: Region): PendingAnswer {
+export function addPendingAnswer(paperId: number, regions: Region[]): PendingAnswer {
   pendingAnswerSeq += 1
   const item: PendingAnswer = {
     id: pendingAnswerSeq,
     paperId,
-    region: { ...region },
+    regions: regions.map((region) => ({ ...region })),
     createdAt: new Date().toISOString()
   }
   ui.pendingAnswers = [...ui.pendingAnswers, item]

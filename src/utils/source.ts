@@ -2,21 +2,33 @@ import { repository } from '../services/repository'
 import type { PaperSourceType, Region } from '../types'
 import {
   cacheDocument,
+  clearTextCache,
   disposeAllDocuments,
   disposeDocument,
   extractTextFromRegions,
   getPaperDocument,
   openPdfBytes,
-  readPdfFile,
   renderPageToCanvas
 } from './pdf'
 import { renderDocxSource, type RenderedDocx } from './docxSource'
 import { convertDocxToPdf } from './docxConvert'
 import { isImageFile, isImagePack, packImages, renderImageSource, type RenderedImages } from './imageSource'
+import { isBundle, packBundle, unpackBundle, type BundleEntry } from './bundleSource'
+import type { PDFDocumentProxy } from 'pdfjs-dist'
+
+/** 试卷里的一个文件；页码是整份试卷内的全局页码 */
+export interface PaperDocument {
+  name: string
+  kind: PaperSourceType
+  pageCount: number
+  /** 该文件第一页在整份试卷中的页码（从 1 开始） */
+  firstPage: number
+}
 
 export interface PaperSource {
   kind: PaperSourceType
   pageCount: number
+  documents: PaperDocument[]
   renderPage(pageNo: number, targetWidth: number): Promise<HTMLCanvasElement>
   extractText(regions: Region[]): Promise<string>
   dispose(): Promise<void>
@@ -26,18 +38,34 @@ export interface OpenedDocument {
   kind: PaperSourceType
   pageCount: number
   bytes: ArrayBuffer
+  documents: PaperDocument[]
   /** 导入成功并生成试卷后，用同一份解析结果预热缓存，避免重复解析 */
   cache(paperId: number): void
 }
 
+/** 单个文件内的局部源：页码从 1 开始，只在该文件内有效 */
+interface EntrySource {
+  kind: PaperSourceType
+  pageCount: number
+  renderPage(pageNo: number, targetWidth: number): Promise<HTMLCanvasElement>
+  extractText(regions: Region[]): Promise<string>
+  dispose(): Promise<void>
+}
+
 const sources = new Map<number, Promise<PaperSource>>()
+let entrySeq = 0
+
+function singleDocumentSource(kind: PaperSourceType, pageCount: number, name: string): PaperDocument[] {
+  return [{ name, kind, pageCount, firstPage: 1 }]
+}
 
 function wrapPdf(paperId: number, doc: Awaited<ReturnType<typeof getPaperDocument>>): PaperSource {
   return {
     kind: 'pdf',
     pageCount: doc.numPages,
+    documents: singleDocumentSource('pdf', doc.numPages, '试卷'),
     renderPage: (pageNo, targetWidth) => renderPageToCanvas(doc, pageNo, targetWidth),
-    extractText: (regions) => extractTextFromRegions(paperId, doc, regions),
+    extractText: (regions) => extractTextFromRegions(`${paperId}`, doc, regions),
     dispose: () => disposeDocument(paperId)
   }
 }
@@ -46,6 +74,7 @@ function wrapDocx(rendered: RenderedDocx): PaperSource {
   return {
     kind: 'docx',
     pageCount: rendered.pageCount,
+    documents: singleDocumentSource('docx', rendered.pageCount, '试卷'),
     renderPage: (pageNo, targetWidth) => rendered.renderPage(pageNo, targetWidth),
     extractText: (regions) => rendered.extractText(regions),
     dispose: async () => rendered.dispose()
@@ -56,6 +85,7 @@ function wrapImages(rendered: RenderedImages): PaperSource {
   return {
     kind: 'image',
     pageCount: rendered.pageCount,
+    documents: singleDocumentSource('image', rendered.pageCount, '试卷'),
     renderPage: (pageNo, targetWidth) => rendered.renderPage(pageNo, targetWidth),
     extractText: (regions) => rendered.extractText(regions),
     dispose: async () => rendered.dispose()
@@ -83,60 +113,129 @@ export function isPdfFile(file: File): boolean {
 
 export { isImageFile }
 
-/** 打开待导入的 PDF / Word 文件，完成页面解析并给出页数 */
-export async function openDocumentFile(file: File): Promise<OpenedDocument> {
-  if (isDocxFile(file)) {
-    const bytes = await file.arrayBuffer()
-    // 优先转成 PDF：页面大小与排版完全按原文档保留，且后续加载不必再渲染 docx
-    const converted = await convertDocxToPdf(bytes)
+/** 把一个文件条目解析成局部源；PDF 走 pdfjs，图片走图片包，Word 优先转 PDF */
+async function openEntry(entry: BundleEntry): Promise<EntrySource> {
+  if (entry.kind === 'image') {
+    const rendered = renderImageSource(entry.bytes)
+    return {
+      kind: 'image',
+      pageCount: rendered.pageCount,
+      renderPage: (pageNo, width) => rendered.renderPage(pageNo, width),
+      extractText: (regions) => rendered.extractText(regions),
+      dispose: async () => rendered.dispose()
+    }
+  }
+  if (entry.kind === 'docx') {
+    const converted = await convertDocxToPdf(entry.bytes)
     if (converted) {
       try {
-        const opened = await openPdfBytes(converted)
-        return {
-          kind: 'pdf',
-          pageCount: opened.pageCount,
-          bytes: converted,
-          cache: (paperId) => {
-            cacheDocument(paperId, opened.doc)
-            sources.set(paperId, Promise.resolve(wrapPdf(paperId, opened.doc)))
-          }
-        }
+        return await openPdfEntry(await openPdfBytes(converted), `entry${++entrySeq}`)
       } catch {
         /* 转换结果不可用时退回 docx-preview */
       }
     }
-    const rendered = await renderDocxSource(bytes)
+    const rendered = await renderDocxSource(entry.bytes)
     return {
       kind: 'docx',
       pageCount: rendered.pageCount,
-      bytes,
-      cache: (paperId) => sources.set(paperId, Promise.resolve(wrapDocx(rendered)))
+      renderPage: (pageNo, width) => rendered.renderPage(pageNo, width),
+      extractText: (regions) => rendered.extractText(regions),
+      dispose: async () => rendered.dispose()
     }
   }
-  const opened = await readPdfFile(file)
+  return await openPdfEntry(await openPdfBytes(entry.bytes), `entry${++entrySeq}`)
+}
+
+function openPdfEntry(opened: { doc: PDFDocumentProxy; pageCount: number }, cacheKey: string): EntrySource {
   return {
     kind: 'pdf',
     pageCount: opened.pageCount,
-    bytes: opened.bytes,
-    cache: (paperId) => {
-      cacheDocument(paperId, opened.doc)
-      sources.set(paperId, Promise.resolve(wrapPdf(paperId, opened.doc)))
+    renderPage: (pageNo, width) => renderPageToCanvas(opened.doc, pageNo, width),
+    extractText: (regions) => extractTextFromRegions(cacheKey, opened.doc, regions),
+    dispose: async () => {
+      clearTextCache(`${cacheKey}:`)
+      await opened.doc.destroy().catch(() => undefined)
     }
   }
 }
 
-/** 多张图片按选择顺序组成一份试卷，一页一张，不做任何预处理 */
-export async function openImageFiles(files: File[]): Promise<OpenedDocument> {
-  const entries = await Promise.all(
-    files.map(async (file) => ({ name: file.name, mime: file.type, bytes: await file.arrayBuffer() }))
-  )
-  const bytes = packImages(entries)
-  const rendered = renderImageSource(bytes)
+/** 把多个文件按顺序拼成一份试卷：页码全局连续，下拉按文件切换 */
+async function openBundleSource(entries: BundleEntry[]): Promise<PaperSource> {
+  if (!entries.length) throw new Error('没有可显示的试卷文件')
+  const opened = await Promise.all(entries.map(openEntry))
+  const documents: PaperDocument[] = []
+  let firstPage = 1
+  for (const [index, entry] of entries.entries()) {
+    documents.push({
+      name: entry.name,
+      kind: opened[index].kind,
+      pageCount: opened[index].pageCount,
+      firstPage
+    })
+    firstPage += opened[index].pageCount
+  }
+  const pageCount = firstPage - 1
+
+  function locate(pageNo: number): { source: EntrySource; localPage: number } {
+    const clamped = Math.min(pageCount, Math.max(1, Math.round(pageNo)))
+    let index = documents.findIndex((item) => clamped < item.firstPage + item.pageCount)
+    if (index < 0) index = documents.length - 1
+    return { source: opened[index], localPage: clamped - documents[index].firstPage + 1 }
+  }
+
   return {
-    kind: 'image',
-    pageCount: rendered.pageCount,
+    kind: documents.length > 1 ? 'mixed' : documents[0].kind,
+    pageCount,
+    documents,
+    renderPage: (pageNo, targetWidth) => {
+      const { source, localPage } = locate(pageNo)
+      return source.renderPage(localPage, targetWidth)
+    },
+    async extractText(regions) {
+      const ordered = [...regions].sort((a, b) => a.page - b.page || a.y - b.y)
+      const blocks: string[] = []
+      for (const region of ordered) {
+        const { source, localPage } = locate(region.page)
+        const text = await source.extractText([{ ...region, page: localPage }])
+        if (text) blocks.push(text)
+      }
+      return blocks.join('\n\n')
+    },
+    async dispose() {
+      await Promise.all(opened.map((source) => source.dispose().catch(() => undefined)))
+    }
+  }
+}
+
+/** 把用户选中的文件转成可落盘的条目：Word 能转 PDF 就直接存转换结果，图片存成单张图片包 */
+async function buildEntry(file: File): Promise<BundleEntry> {
+  const bytes = await file.arrayBuffer()
+  if (isImageFile(file)) {
+    return {
+      name: file.name,
+      kind: 'image',
+      bytes: packImages([{ name: file.name, mime: file.type, bytes }])
+    }
+  }
+  if (isDocxFile(file)) {
+    const converted = await convertDocxToPdf(bytes)
+    return { name: file.name, kind: converted ? 'pdf' : 'docx', bytes: converted ?? bytes }
+  }
+  return { name: file.name, kind: 'pdf', bytes }
+}
+
+/** 打开待导入的多个文件（PDF / Word / 图片可混合），完成解析并给出总页数 */
+export async function openPaperFiles(files: File[]): Promise<OpenedDocument> {
+  if (!files.length) throw new Error('请先选择试卷文件')
+  const entries = await Promise.all(files.map(buildEntry))
+  const bytes = packBundle(entries)
+  const source = await openBundleSource(entries)
+  return {
+    kind: source.kind,
+    pageCount: source.pageCount,
     bytes,
-    cache: (paperId) => sources.set(paperId, Promise.resolve(wrapImages(rendered)))
+    documents: source.documents,
+    cache: (paperId) => sources.set(paperId, Promise.resolve(source))
   }
 }
 
@@ -146,6 +245,8 @@ export async function getPaperSource(paperId: number): Promise<PaperSource> {
   const promise = (async () => {
     const stored = await repository.readSource(paperId)
     if (!stored) throw new Error('找不到原始试卷文件，请重新导入该试卷')
+    if (isBundle(stored)) return await openBundleSource(unpackBundle(stored))
+    // 旧版试卷：整份试卷只有一个文件
     const kind = detectKind(stored)
     if (kind === 'image') return wrapImages(renderImageSource(stored))
     if (kind === 'docx') {

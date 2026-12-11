@@ -1,21 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
-import { FileText, Loader2, Plus, Scissors, UploadCloud, X } from 'lucide-vue-next'
+import { FileText, Loader2, Plus, UploadCloud, X } from 'lucide-vue-next'
 import AppModal from '../AppModal.vue'
 import { createPaper } from '../../store'
 import { toast } from '../../composables/toast'
-import type { PaperSourceType } from '../../types'
-import { isDocxFile, isImageFile, isPdfFile, openDocumentFile, openImageFiles, type OpenedDocument } from '../../utils/source'
+import { isDocxFile, isImageFile, isPdfFile, openPaperFiles, type OpenedDocument } from '../../utils/source'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (event: 'update:open', value: boolean): void; (event: 'imported', paperId: number): void }>()
 
 const fileInput = ref<HTMLInputElement>()
-const imageInput = ref<HTMLInputElement>()
 const opened = shallowRef<OpenedDocument | null>(null)
 const selectedFiles = ref<File[]>([])
 const previewUrls = ref<string[]>([])
-const originType = ref<PaperSourceType>('pdf')
 const parsing = ref(false)
 const importing = ref(false)
 const dragging = ref(false)
@@ -30,7 +27,6 @@ const form = reactive({
   grade: ''
 })
 
-const isImages = computed(() => originType.value === 'image')
 const subjectMissing = computed(() => !form.subject.trim())
 const canImport = computed(
   () => !!opened.value && form.title.trim().length > 0 && !subjectMissing.value && !parsing.value && !importing.value
@@ -38,7 +34,7 @@ const canImport = computed(
 const selectedName = computed(() => {
   if (!selectedFiles.value.length) return ''
   if (selectedFiles.value.length === 1) return selectedFiles.value[0].name
-  return `${selectedFiles.value[0].name} 等 ${selectedFiles.value.length} 张图片`
+  return `${selectedFiles.value[0].name} 等 ${selectedFiles.value.length} 个文件`
 })
 const fileSizeText = computed(() => {
   if (!selectedFiles.value.length) return ''
@@ -52,21 +48,18 @@ function revokePreviews(): void {
   previewUrls.value = []
 }
 
-function setSelection(files: File[], type: PaperSourceType): void {
+function setSelection(files: File[]): void {
   revokePreviews()
   selectedFiles.value = files
-  originType.value = type
-  previewUrls.value = type === 'image' ? files.map((file) => URL.createObjectURL(file)) : []
+  previewUrls.value = files.map((file) => (isImageFile(file) ? URL.createObjectURL(file) : ''))
 }
 
 function clearSelection(): void {
   opened.value = null
   revokePreviews()
   selectedFiles.value = []
-  originType.value = 'pdf'
   autoTitle.value = ''
   if (fileInput.value) fileInput.value.value = ''
-  if (imageInput.value) imageInput.value.value = ''
 }
 
 function reset(): void {
@@ -105,29 +98,31 @@ function deriveTitle(files: File[]): void {
   autoTitle.value = next
 }
 
+function fileKindLabel(file: File): string {
+  if (isImageFile(file)) return '图片'
+  return isDocxFile(file) ? 'Word' : 'PDF'
+}
+
 /** 解析当前选中的文件并刷新页数；失败时清空选择 */
-async function parseSelection(files: File[], type: PaperSourceType, announce: boolean): Promise<boolean> {
+async function parseSelection(files: File[], announce: boolean): Promise<boolean> {
   const total = files.reduce((sum, file) => sum + file.size, 0)
   if (total > 120 * 1024 * 1024) {
     toast('文件超过 120 MB，请压缩后再导入', 'error')
     return false
   }
   parsing.value = true
-  setSelection(files, type)
+  setSelection(files)
   opened.value = null
   try {
-    const result = type === 'image' ? await openImageFiles(files) : await openDocumentFile(files[0])
+    const result = await openPaperFiles(files)
     opened.value = result
     deriveTitle(files)
-    if (announce) {
-      const kindLabel = type === 'image' ? '图片' : type === 'docx' ? ' Word' : ' PDF'
-      toast(`已解析 ${result.pageCount} 页${kindLabel}，请确认试卷信息`, 'success')
-    }
+    if (announce) toast(`已解析 ${result.pageCount} 页，共 ${files.length} 个文件，请确认试卷信息`, 'success')
     return true
   } catch (error) {
     const message = (error as Error).message || ''
     clearSelection()
-    if (type === 'pdf' && /password/i.test(message)) toast('该 PDF 已加密，暂不支持导入加密文档', 'error')
+    if (/password|加密/i.test(message)) toast('该文档已加密，暂不支持导入加密文档', 'error')
     else toast(`解析失败：${message || '文件可能已损坏或格式不支持'}`, 'error')
     return false
   } finally {
@@ -135,53 +130,34 @@ async function parseSelection(files: File[], type: PaperSourceType, announce: bo
   }
 }
 
-/** 主入口：空态点选 / 拖拽 / 更换文件 */
-async function handleFiles(list: FileList | File[] | undefined | null): Promise<void> {
-  const files = Array.from(list ?? [])
-  if (!files.length || parsing.value) return
-  const allImages = files.every(isImageFile)
-  if (!allImages && files.length > 1) {
-    toast('图片可以一次多选；PDF 与 Word 一次只能导入一份', 'error')
-    return
-  }
-  const isPdf = !allImages && isPdfFile(files[0])
-  const isDocx = !allImages && isDocxFile(files[0])
-  if (!allImages && !isPdf && !isDocx) {
-    toast('仅支持 PDF、Word（.docx）或图片格式的试卷文件', 'error')
-    return
-  }
-  await parseSelection(files, allImages ? 'image' : isDocx ? 'docx' : 'pdf', true)
-}
-
-/** 图片态下继续追加图片，顺序接在已有图片之后 */
-async function appendImages(list: FileList | File[] | undefined | null): Promise<void> {
+/** 主入口：空态点选 / 拖拽 / 追加文件 */
+async function handleFiles(list: FileList | File[] | undefined | null, append = false): Promise<void> {
   const picked = Array.from(list ?? [])
   if (!picked.length || parsing.value) return
-  const files = picked.filter(isImageFile)
-  if (files.length !== picked.length) toast('已忽略非图片文件', 'warning')
+  const files = picked.filter((file) => isImageFile(file) || isPdfFile(file) || isDocxFile(file))
+  if (files.length !== picked.length) toast('已忽略不支持的文件（仅支持 PDF、Word、图片）', 'warning')
   if (!files.length) return
-  const merged = [...selectedFiles.value, ...files]
-  const ok = await parseSelection(merged, 'image', false)
-  if (ok) toast(`已加入 ${files.length} 张图片，共 ${merged.length} 页`, 'success')
-  if (imageInput.value) imageInput.value.value = ''
+  const merged = append ? [...selectedFiles.value, ...files] : files
+  const ok = await parseSelection(merged, !append)
+  if (append && ok) toast(`已加入 ${files.length} 个文件，共 ${merged.length} 个`, 'success')
+  if (fileInput.value) fileInput.value.value = ''
 }
 
-function removeImage(index: number): void {
+function removeFile(index: number): void {
   if (parsing.value) return
   const rest = selectedFiles.value.filter((_, i) => i !== index)
   if (!rest.length) {
     clearSelection()
     return
   }
-  void parseSelection(rest, 'image', false)
+  void parseSelection(rest, false)
 }
 
 function onDrop(event: DragEvent): void {
   dragging.value = false
   const files = Array.from(event.dataTransfer?.files ?? [])
   if (!files.length) return
-  if (isImages.value) void appendImages(files)
-  else void handleFiles(files)
+  void handleFiles(files, selectedFiles.value.length > 0)
 }
 
 async function doImport(): Promise<void> {
@@ -200,15 +176,15 @@ async function doImport(): Promise<void> {
       grade: form.grade.trim(),
       page_count: opened.value.pageCount,
       source_name: selectedName.value,
-      source_type: originType.value,
+      source_type: opened.value.kind,
       file: opened.value.bytes
     })
     opened.value.cache(paper.id)
     emit('imported', paper.id)
-    toast(`「${paper.title}」导入成功，共 ${paper.page_count} 页`, 'success')
+    toast(`「${paper.title}」创建成功，共 ${paper.page_count} 页`, 'success')
     emit('update:open', false)
   } catch (error) {
-    toast('导入失败：' + ((error as Error).message || '未知错误'), 'error')
+    toast('创建失败：' + ((error as Error).message || '未知错误'), 'error')
   } finally {
     importing.value = false
   }
@@ -217,7 +193,9 @@ async function doImport(): Promise<void> {
 
 <template>
   <AppModal v-if="open" title="导入试卷" :width="720" :z-index="1050" @close="close">
-    <template #description>支持 PDF、Word（.docx）与图片；图片可一次多选，按选择顺序组成一份试卷。</template>
+    <template #description>
+      支持 PDF、Word（.docx）与图片，可一次多选或混合导入；按选择顺序组成一份试卷，在切题页顶部下拉切换文件。
+    </template>
 
     <input
       ref="fileInput"
@@ -225,9 +203,8 @@ async function doImport(): Promise<void> {
       multiple
       accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,image/*"
       hidden
-      @change="handleFiles(($event.target as HTMLInputElement).files)"
+      @change="handleFiles(($event.target as HTMLInputElement).files, selectedFiles.length > 0)"
     />
-    <input ref="imageInput" type="file" multiple accept="image/*" hidden @change="appendImages(($event.target as HTMLInputElement).files)" />
 
     <!-- 空态：整块可点选 / 拖拽 -->
     <div
@@ -241,52 +218,44 @@ async function doImport(): Promise<void> {
     >
       <div class="drop-icon"><UploadCloud :size="22" /></div>
       <div class="drop-title">拖拽 PDF / Word / 图片到此处，或点击选择文件</div>
-      <div class="hint">最大 120 MB，仅保存在本机；图片可多选</div>
+      <div class="hint">最大 120 MB，仅保存在本机；可多选、可混合</div>
     </div>
 
-    <!-- 图片态：已选图片带 × 可移除，末尾「+」继续添加 -->
+    <!-- 已选态：每个文件一格，带 × 可移除，末尾「+」继续添加 -->
     <div
-      v-else-if="isImages"
-      class="upload-area is-images"
+      v-else
+      class="upload-area is-files"
       :class="{ dragging }"
       @dragover.prevent="dragging = true"
       @dragleave.prevent="dragging = false"
       @drop.prevent="onDrop"
     >
       <div class="area-head">
-        <span class="area-title">已选 {{ selectedFiles.length }} 张图片</span>
-        <span class="hint">{{ fileSizeText }} · 按顺序组成 {{ selectedFiles.length }} 页</span>
+        <span class="area-title">已选 {{ selectedFiles.length }} 个文件</span>
+        <span class="hint">
+          {{ fileSizeText }}
+          <template v-if="opened"> · 共 {{ opened.pageCount }} 页</template>
+        </span>
       </div>
-      <div class="image-grid">
-        <div v-for="(file, index) in selectedFiles" :key="`${file.name}-${file.size}-${index}`" class="image-tile">
-          <img :src="previewUrls[index]" :alt="file.name" draggable="false" />
-          <span class="image-index">{{ index + 1 }}</span>
-          <button class="image-remove" :title="`移除第 ${index + 1} 张`" @click="removeImage(index)">
+      <div class="file-grid">
+        <div v-for="(file, index) in selectedFiles" :key="`${file.name}-${file.size}-${index}`" class="file-tile">
+          <img v-if="previewUrls[index]" :src="previewUrls[index]" :alt="file.name" draggable="false" />
+          <div v-else class="file-tile-doc">
+            <FileText :size="20" />
+            <span class="file-tile-kind">{{ fileKindLabel(file) }}</span>
+          </div>
+          <span class="file-index">{{ index + 1 }}</span>
+          <button class="file-remove" :title="`移除第 ${index + 1} 个文件`" @click="removeFile(index)">
             <X :size="12" />
           </button>
+          <div class="file-name" :title="file.name">{{ file.name }}</div>
         </div>
-        <button class="image-add" title="继续添加图片" @click="imageInput?.click()">
+        <button class="file-add" title="继续添加文件" @click="fileInput?.click()">
           <Plus :size="18" />
-          <span>添加图片</span>
+          <span>添加文件</span>
         </button>
       </div>
-      <div v-if="parsing" class="area-status"><Loader2 :size="13" class="spin" /> 正在重新解析…</div>
-    </div>
-
-    <!-- PDF / Word 态：保持原有的单文件展示 -->
-    <div v-else class="upload-area is-file" @click="fileInput?.click()">
-      <div class="drop-icon" :class="{ busy: parsing }">
-        <Loader2 v-if="parsing" :size="20" class="spin" />
-        <FileText v-else :size="20" />
-      </div>
-      <div class="file-info">
-        <div class="file-name" :title="selectedFiles[0]?.name">{{ selectedFiles[0]?.name }}</div>
-        <div class="hint">
-          <template v-if="parsing">正在解析页面…</template>
-          <template v-else-if="opened">{{ fileSizeText }} · {{ opened.pageCount }} 页 · 点击可更换文件</template>
-          <template v-else>解析失败，点击重新选择</template>
-        </div>
-      </div>
+      <div v-if="parsing" class="area-status"><Loader2 :size="13" class="spin" /> 正在解析…</div>
     </div>
 
     <div class="field">
@@ -320,8 +289,7 @@ async function doImport(): Promise<void> {
       <button class="btn" :disabled="importing" @click="close">取消</button>
       <button class="btn btn-primary" :disabled="!canImport" @click="doImport">
         <Loader2 v-if="importing" :size="14" class="spin" />
-        <Scissors v-else :size="14" />
-        {{ importing ? '正在导入…' : '导入并开始切割' }}
+        {{ importing ? '正在创建…' : '创建' }}
       </button>
     </template>
   </AppModal>
@@ -352,10 +320,6 @@ async function doImport(): Promise<void> {
   background: var(--zt-state-business-tertiary);
   color: var(--zt-state-business-primary);
 }
-.drop-icon.busy {
-  background: var(--zt-bg-skeleton);
-  color: var(--zt-label-tertiary);
-}
 
 /* ---------- 空态 ---------- */
 .upload-area.is-empty {
@@ -375,35 +339,8 @@ async function doImport(): Promise<void> {
   color: var(--zt-label-primary);
 }
 
-/* ---------- PDF / Word：单文件行 ---------- */
-.upload-area.is-file {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 12px 14px;
-  border-style: solid;
-  border-color: var(--zt-border-l3);
-  background: var(--zt-bg-layer-1);
-  cursor: pointer;
-}
-.upload-area.is-file:hover {
-  border-color: var(--zt-border-selected);
-}
-.file-info {
-  min-width: 0;
-  flex: 1;
-}
-.file-name {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--zt-label-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ---------- 图片：缩略图网格 + 末尾「+」 ---------- */
-.upload-area.is-images {
+/* ---------- 已选文件：缩略图网格 + 末尾「+」 ---------- */
+.upload-area.is-files {
   padding: 11px 12px 12px;
   border-style: solid;
   border-color: var(--zt-border-l3);
@@ -420,31 +357,53 @@ async function doImport(): Promise<void> {
   font-weight: 600;
   color: var(--zt-label-primary);
 }
-.image-grid {
+.file-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, 74px);
+  grid-template-columns: repeat(auto-fill, 92px);
   justify-content: start;
   gap: 8px;
 }
-.image-tile {
+.file-tile {
   position: relative;
-  width: 74px;
-  height: 74px;
+  width: 92px;
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid var(--zt-border-l3);
   background: var(--zt-bg-layer-1);
 }
-.image-tile img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.file-tile img {
   display: block;
+  width: 100%;
+  height: 74px;
+  object-fit: cover;
 }
-.image-index {
+.file-tile-doc {
+  height: 74px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--zt-label-tertiary);
+  background: var(--zt-bg-skeleton);
+}
+.file-tile-kind {
+  font-size: 11px;
+  color: var(--zt-label-secondary);
+}
+.file-name {
+  padding: 3px 5px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--zt-label-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-index {
   position: absolute;
   left: 4px;
-  bottom: 4px;
+  top: 4px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -455,7 +414,7 @@ async function doImport(): Promise<void> {
   line-height: 16px;
   text-align: center;
 }
-.image-remove {
+.file-remove {
   position: absolute;
   top: 3px;
   right: 3px;
@@ -471,12 +430,12 @@ async function doImport(): Promise<void> {
   justify-content: center;
   cursor: pointer;
 }
-.image-remove:hover {
+.file-remove:hover {
   background: var(--zt-state-error);
 }
-.image-add {
-  width: 74px;
-  height: 74px;
+.file-add {
+  width: 92px;
+  height: 96px;
   padding: 0;
   border: 1.5px dashed var(--zt-border-l4);
   border-radius: 8px;
@@ -490,7 +449,7 @@ async function doImport(): Promise<void> {
   font-size: 11px;
   cursor: pointer;
 }
-.image-add:hover {
+.file-add:hover {
   border-color: var(--zt-state-business-primary);
   color: var(--zt-state-business-primary);
   background: var(--zt-state-business-tertiary);

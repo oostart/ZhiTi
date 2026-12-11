@@ -189,10 +189,20 @@ onMounted(() => {
                 :class="{
                   'is-word': paper.source_type === 'docx',
                   'is-image': paper.source_type === 'image',
-                  'is-pdf': paper.source_type !== 'docx' && paper.source_type !== 'image'
+                  'is-mixed': paper.source_type === 'mixed',
+                  'is-pdf':
+                    paper.source_type !== 'docx' && paper.source_type !== 'image' && paper.source_type !== 'mixed'
                 }"
               >
-                {{ paper.source_type === 'docx' ? 'Word' : paper.source_type === 'image' ? '图片' : 'PDF' }}
+                {{
+                  paper.source_type === 'docx'
+                    ? 'Word'
+                    : paper.source_type === 'image'
+                      ? '图片'
+                      : paper.source_type === 'mixed'
+                        ? '混合'
+                        : 'PDF'
+                }}
               </span>
               <div class="paper-title" :title="paper.title">{{ paper.title }}</div>
             </div>
@@ -373,6 +383,11 @@ onMounted(() => {
   border-color: #b7e2cf;
   background: #eafaf2;
   color: #047857;
+}
+.paper-type.is-mixed {
+  border-color: #d9c7f2;
+  background: #f6f1ff;
+  color: #6d28d9;
 }
 .paper-title {
   min-width: 0;

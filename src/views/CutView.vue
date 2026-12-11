@@ -63,6 +63,14 @@ let resizeObserver: ResizeObserver | null = null
 const paper = computed(() => state.papers.find((p) => p.id === ui.activePaperId))
 const paperQuestions = computed(() => state.questions.filter((q) => q.paper_id === ui.activePaperId))
 const pageQuestions = computed(() => questionRegionsOnPage())
+/** 当前试卷由哪些文件组成；下拉在这些文件之间切换 */
+const documents = computed(() => doc.value?.documents ?? [])
+const activeDocIndex = computed(() => {
+  const list = documents.value
+  if (!list.length) return 0
+  const index = list.findIndex((item) => page.value < item.firstPage + item.pageCount)
+  return index < 0 ? list.length - 1 : index
+})
 const pendingBoxesOnPage = computed(() =>
   pendingBoxes.value.map((region, index) => ({ region, index })).filter(({ region }) => region.page === page.value)
 )
@@ -70,12 +78,17 @@ const pendingBoxesOnPage = computed(() =>
 const paperPendingAnswers = computed(() =>
   ui.pendingAnswers.filter((item) => item.paperId === ui.activePaperId).map((item, index) => ({ item, index }))
 )
-const pendingAnswersOnPage = computed(() =>
-  paperPendingAnswers.value.filter(({ item }) => item.region.page === page.value)
+/** 一个答案框可由多个区域合并而成，这里把每个区域都摊平成可绘制的框 */
+const pendingAnswerBoxes = computed(() =>
+  paperPendingAnswers.value.flatMap(({ item, index }) =>
+    item.regions
+      .filter((region) => region.page === page.value)
+      .map((region) => ({ item, index, region }))
+  )
 )
-/** 「添加答案」可用：框选了 1 个新区域，或已有当前试卷的答案框可继续换目标题目 */
+/** 「作为答案」可用：框选了至少 1 个新区域，或已有当前试卷的答案框可继续换目标题目 */
 const answerPickReady = computed(
-  () => pendingBoxes.value.length === 1 || (!pendingBoxes.value.length && paperPendingAnswers.value.length > 0)
+  () => pendingBoxes.value.length > 0 || (!pendingBoxes.value.length && paperPendingAnswers.value.length > 0)
 )
 const displayWidth = computed(() => Math.round(baseWidth.value * zoom.value))
 
@@ -97,6 +110,14 @@ function prevPage() {
   if (page.value > 1) {
     page.value -= 1
   }
+}
+
+/** 切换到试卷内的第 index 个文件：翻到它的第一页 */
+function switchDocument(index: number) {
+  const target = documents.value[index]
+  if (!target) return
+  clearPending()
+  page.value = target.firstPage
 }
 
 async function renderPreview() {
@@ -408,13 +429,18 @@ function sameRegion(a: Region, b: Region): boolean {
   )
 }
 
+function sameRegions(a: Region[], b: Region[]): boolean {
+  return a.length === b.length && a.every((region, index) => sameRegion(region, b[index]))
+}
+
 /** 把一个答案框设为当前待处理项；若不在当前页则翻到它所在页 */
 function selectPendingAnswer(id: number) {
   const item = ui.pendingAnswers.find((answer) => answer.id === id)
   if (!item) return
   ui.activePendingAnswerId = id
   draftBox.value = null
-  if (item.region.page !== page.value) page.value = item.region.page
+  const first = item.regions[0]
+  if (first && first.page !== page.value) page.value = first.page
 }
 
 function dropPendingAnswer(id: number) {
@@ -433,14 +459,13 @@ function pickAnswerTarget() {
     return
   }
   const paperId = ui.activePaperId
-  if (pendingBoxes.value.length > 1) {
-    toast('「添加答案」只支持一个区域', 'warning', 3600)
-    return
-  }
-  if (pendingBoxes.value.length === 1) {
-    const region = pendingBoxes.value[0]
-    const existing = ui.pendingAnswers.find((item) => item.paperId === paperId && sameRegion(item.region, region))
-    if (!existing) addPendingAnswer(paperId, region)
+  if (pendingBoxes.value.length) {
+    // 多个框按页码与位置排序后合并成一份答案，与「创建题目」的多区域规则一致
+    const regions = [...pendingBoxes.value].sort((a, b) => a.page - b.page || a.y - b.y)
+    const existing = ui.pendingAnswers.find(
+      (item) => item.paperId === paperId && sameRegions(item.regions, regions)
+    )
+    if (!existing) addPendingAnswer(paperId, regions)
     else ui.activePendingAnswerId = existing.id
     pendingBoxes.value = []
     draftBox.value = null
@@ -514,8 +539,16 @@ onBeforeUnmount(() => {
   <div class="view">
     <div class="cut-main">
       <div class="cut-toolbar">
-        <select v-if="state.papers.length > 1" v-model.number="ui.activePaperId" class="select toolbar-paper-select">
-          <option v-for="p in state.papers" :key="p.id" :value="p.id">{{ p.title }}</option>
+        <select
+          v-if="documents.length > 1"
+          :value="activeDocIndex"
+          class="select toolbar-paper-select"
+          title="切换当前试卷内的文件"
+          @change="switchDocument(Number(($event.target as HTMLSelectElement).value))"
+        >
+          <option v-for="(item, i) in documents" :key="item.name + i" :value="i">
+            {{ i + 1 }}. {{ item.name }}（{{ item.pageCount }} 页）
+          </option>
         </select>
 
         <div class="page-nav">
@@ -623,15 +656,15 @@ onBeforeUnmount(() => {
             </div>
 
             <div
-              v-for="entry in pendingAnswersOnPage"
-              :key="'answer' + entry.item.id"
+              v-for="(entry, i) in pendingAnswerBoxes"
+              :key="'answer' + entry.item.id + '-' + i"
               class="answer-box"
               :class="{ active: entry.item.id === ui.activePendingAnswerId }"
               :style="{
-                left: entry.item.region.x * 100 + '%',
-                top: entry.item.region.y * 100 + '%',
-                width: entry.item.region.w * 100 + '%',
-                height: entry.item.region.h * 100 + '%'
+                left: entry.region.x * 100 + '%',
+                top: entry.region.y * 100 + '%',
+                width: entry.region.w * 100 + '%',
+                height: entry.region.h * 100 + '%'
               }"
               :title="`${answerTag(paper?.subject, entry.index + 1)} · 点击设为当前答案框`"
               @pointerdown.stop
@@ -696,7 +729,7 @@ onBeforeUnmount(() => {
           <button
             class="btn btn-sm"
             :disabled="generating || !answerPickReady"
-            :title="pendingBoxes.length > 1 ? '答案只支持单个区域' : '把该区域识别后填入已有题目'"
+            title="把框选区域（可多框合并）识别后填入已有题目"
             @click="pickAnswerTarget"
           >
             <Sparkles :size="13" /> 作为答案
@@ -728,7 +761,7 @@ onBeforeUnmount(() => {
 }
 /* 下拉框固定 32px 高时必须去掉上下内边距，否则 13px 文字会被裁切 */
 .toolbar-paper-select {
-  width: 190px;
+  width: 240px;
   height: 32px;
   padding-top: 0;
   padding-bottom: 0;

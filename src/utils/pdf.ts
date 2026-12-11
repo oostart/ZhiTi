@@ -19,6 +19,7 @@ function loadPdfjs(): Promise<PdfjsModule> {
 }
 
 const docCache = new Map<number, PDFDocumentProxy>()
+/** 文本层缓存按字符串前缀分组：单文件试卷用试卷 id，多文件试卷用试卷 id + 文件序号 */
 const textCache = new Map<string, TextFragment[]>()
 
 export interface TextFragment {
@@ -33,10 +34,6 @@ export interface OpenedPdf {
   doc: PDFDocumentProxy
   pageCount: number
   bytes: ArrayBuffer
-}
-
-export async function readPdfFile(file: File): Promise<OpenedPdf> {
-  return openPdfBytes(await file.arrayBuffer())
 }
 
 /** 已有字节时直接解析（Word 转成 PDF 后走这里） */
@@ -64,10 +61,15 @@ export function cacheDocument(paperId: number, doc: PDFDocumentProxy): void {
 export async function disposeDocument(paperId: number): Promise<void> {
   const doc = docCache.get(paperId)
   docCache.delete(paperId)
-  textCache.forEach((_, key) => {
-    if (key.startsWith(`${paperId}:`)) textCache.delete(key)
-  })
+  clearTextCache(`${paperId}:`)
   if (doc) await doc.destroy().catch(() => undefined)
+}
+
+/** 清空某个前缀下的文本层缓存（多文件试卷按文件分别清理） */
+export function clearTextCache(prefix: string): void {
+  textCache.forEach((_, key) => {
+    if (key.startsWith(prefix)) textCache.delete(key)
+  })
 }
 
 /** 清空全部 PDF 文档与文本层缓存（切换数据目录、清空题库时调用） */
@@ -98,11 +100,11 @@ export async function renderPageToCanvas(
 }
 
 export async function getTextFragments(
-  paperId: number,
+  cacheKey: string,
   doc: PDFDocumentProxy,
   pageNo: number
 ): Promise<TextFragment[]> {
-  const key = `${paperId}:${pageNo}`
+  const key = `${cacheKey}:${pageNo}`
   const cached = textCache.get(key)
   if (cached) return cached
   const pdfjsLib = await loadPdfjs()
@@ -170,14 +172,14 @@ export function fragmentsToRegionText(frags: TextFragment[], region: Region): st
 
 /** 从 PDF 文本层中按区域提取文字（数字版试卷首选） */
 export async function extractTextFromRegions(
-  paperId: number,
+  cacheKey: string,
   doc: PDFDocumentProxy,
   regions: Region[]
 ): Promise<string> {
   const blocks: string[] = []
   const sorted = [...regions].sort((a, b) => a.page - b.page || a.y - b.y)
   for (const region of sorted) {
-    const frags = await getTextFragments(paperId, doc, region.page)
+    const frags = await getTextFragments(cacheKey, doc, region.page)
     const text = fragmentsToRegionText(frags, region)
     if (text) blocks.push(text)
   }

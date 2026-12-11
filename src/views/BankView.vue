@@ -570,8 +570,8 @@ function validatePendingAnswer() {
     toast('答案区域信息已失效（原试卷可能已被删除），请回到「题目切割」重新框选', 'warning', 5600)
     return
   }
-  const region = pending.region
-  if (!region || !(region.w > 0) || !(region.h > 0)) {
+  const regions = pending.regions
+  if (!regions?.length || regions.some((region) => !(region.w > 0) || !(region.h > 0))) {
     removePendingAnswer(pending.id)
     exitAnswerPick()
     toast('答案区域信息不完整，请回到「题目切割」重新框选', 'warning', 5600)
@@ -630,7 +630,7 @@ async function runAnswerFill(target: QuestionSummary, pending: PendingAnswer) {
   answerPickStep.value = '正在读取答案区域原图…'
   let step = '答案图读取'
   try {
-    const rawImage = await buildRegionsImage(pending.paperId, [pending.region])
+    const rawImage = await buildRegionsImage(pending.paperId, pending.regions)
     if (!rawImage) throw new Error('无法读取答案区域原图，原试卷可能已被删除，请回到「题目切割」重新框选')
     const answerImage = await compressImage(rawImage).catch(() => rawImage)
     let question = await ensureQuestion(target.id)
@@ -1219,7 +1219,10 @@ onBeforeUnmount(() => {
           <Sparkles :size="13" />
           正在为 <span class="answer-pick-tag">{{ activePendingLabel }}</span> 选择题目
           <span class="answer-pick-source">
-            第 {{ activePending.region.page }} 页 · 「{{ answerPickPaper?.title || '已删除的试卷' }}」
+            <template v-if="activePending.regions.length > 1">
+              {{ activePending.regions.length }} 个区域 ·
+            </template>
+            第 {{ activePending.regions[0]?.page ?? 1 }} 页 · 「{{ answerPickPaper?.title || '已删除的试卷' }}」
           </span>
           <span v-if="ui.pendingAnswers.length > 1" class="answer-pick-count"
             >共 {{ ui.pendingAnswers.length }} 个答案框待处理</span
