@@ -16,6 +16,14 @@ export function escapeHtml(value: string): string {
   )
 }
 
+/**
+ * HTML 会把连续空格压成一个，选项之间的间隔、行首缩进就丢了。
+ * 这里把 2 个以上的空格和片段开头的空格换成不换行空格，原样保留原文间距。
+ */
+function keepSpaces(html: string): string {
+  return html.replace(/^ +| {2,}/g, (run) => '&nbsp;'.repeat(run.length))
+}
+
 function renderFormula(latex: string, display: boolean): string {
   const value = latex.trim()
   if (!value) return ''
@@ -113,9 +121,9 @@ function splitBareMath(text: string): Array<{ math: boolean; value: string }> {
 function renderPlain(text: string): string {
   if (!text) return ''
   if (isBareMath(text)) return renderFormula(text, false)
-  if (!text.includes('\\')) return escapeHtml(text)
+  if (!text.includes('\\')) return keepSpaces(escapeHtml(text))
   return splitBareMath(text)
-    .map((part) => (part.math ? renderFormula(part.value, false) : escapeHtml(part.value)))
+    .map((part) => (part.math ? renderFormula(part.value, false) : keepSpaces(escapeHtml(part.value))))
     .join('')
 }
 
@@ -138,7 +146,7 @@ function renderInline(text: string): string {
 function renderLine(line: string): string {
   if (!line.trim()) return ''
   const marker = line.match(LIST_MARKER)
-  if (marker) return `${escapeHtml(marker[1])}${renderLine(marker[2])}`
+  if (marker) return `${keepSpaces(escapeHtml(marker[1]))}${renderLine(marker[2])}`
   return renderInline(line)
 }
 

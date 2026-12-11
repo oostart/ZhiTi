@@ -3,7 +3,6 @@ import { computed, nextTick, ref, watch } from 'vue'
 import FigureBlock from './FigureBlock.vue'
 import { renderMathText } from '../utils/mathText'
 import { canMoveFigure } from '../utils/contentDoc'
-import { normalizeNumberedList } from '../utils/text'
 import type { RichBlock, RichImageBlock } from '../types'
 
 /**
@@ -52,8 +51,9 @@ const figureEntries = computed(() =>
     .filter((entry): entry is { block: RichImageBlock; index: number } => entry.block.type === 'image')
 )
 
+/** 原文照排：题号、小问标号按识别结果原样显示，不统一成「（n）」 */
 function blockHtml(text: string): string {
-  return renderMathText(normalizeNumberedList(text))
+  return renderMathText(text)
 }
 
 function grow(element: HTMLTextAreaElement | null) {
