@@ -967,6 +967,14 @@ onBeforeUnmount(() => {
                     <option v-for="p in state.papers" :key="p.id" :value="String(p.id)">{{ p.title }}</option>
                   </select>
                 </label>
+                <label class="filter-field">
+                  <span>排序</span>
+                  <select v-model="sortBy" class="select">
+                    <option value="order">按录入顺序</option>
+                    <option value="new">最新优先</option>
+                    <option value="difficulty">难度从高到低</option>
+                  </select>
+                </label>
               </div>
               <div class="filter-actions">
                 <button class="btn btn-ghost btn-sm" @click="resetFilters"><RotateCcw :size="12" /> 重置全部</button>
@@ -975,11 +983,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <select v-model="sortBy" class="select filter-select" style="width: 126px">
-            <option value="order">按录入顺序</option>
-            <option value="new">最新优先</option>
-            <option value="difficulty">难度从高到低</option>
-          </select>
           <button v-if="hasFilters" class="btn btn-ghost btn-sm" @click="resetFilters">
             <RotateCcw :size="12" /> 重置
           </button>
@@ -1269,13 +1272,6 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-}
-.filter-select {
-  width: 96px;
-  height: 32px;
-  padding-top: 0;
-  padding-bottom: 0;
-  font-size: 12.5px;
 }
 .batch-options {
   display: flex;

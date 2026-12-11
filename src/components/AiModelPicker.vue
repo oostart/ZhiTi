@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Check, ChevronDown, Settings2, Sparkles } from 'lucide-vue-next'
+import { Check, ChevronDown, Settings2 } from 'lucide-vue-next'
 import { toast } from '../composables/toast'
 import { aiCredentialMask, aiModelLabel, selectAiModel, state, ui } from '../store'
 import { resolveSelection, selectionOptions } from '../ai'
@@ -81,7 +81,6 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentPointe
       :title="current ? `${current.provider.displayName} · ${current.model.id}` : '尚未选择模型'"
       @click="open = !open"
     >
-      <Sparkles :size="14" />
       <span class="picker-label">{{ aiModelLabel() }}</span>
       <span class="status-dot" :class="current ? 'ok' : 'missing'" />
       <ChevronDown :size="13" />
