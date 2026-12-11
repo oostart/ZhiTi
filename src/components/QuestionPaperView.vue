@@ -127,10 +127,18 @@ function updateAnswerBlock(index: number, patch: Partial<RichImageBlock>) {
     const updated: AnswerImageBlock = { ...block }
     if (patch.width !== undefined) updated.width = patch.width
     if (patch.align !== undefined) updated.align = patch.align
+    if (patch.offsetX !== undefined) updated.offsetX = patch.offsetX
     if (patch.bbox) updated.bbox = patch.bbox
     return updated
   })
   emit('update:answer-blocks', next)
+}
+
+/** 答案区图片同样支持上移/下移一行，与题目区一致 */
+function moveAnswerBlock(index: number, direction: -1 | 1) {
+  const next = moveFigureBlock(props.answerBlocks as unknown as RichBlock[], index, direction)
+  if (!next) return
+  emit('update:answer-blocks', next as unknown as AnswerBlock[])
 }
 
 function removeAnswerBlock(index: number) {
@@ -394,6 +402,7 @@ onMounted(() =>
                     figure-caption="答案附图"
                     @update:text="(value) => emit('update:answer', value)"
                     @update:block="updateAnswerBlock"
+                    @move:block="moveAnswerBlock"
                     @remove:block="removeAnswerBlock"
                   />
                 </div>

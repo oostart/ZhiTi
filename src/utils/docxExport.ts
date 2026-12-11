@@ -182,6 +182,13 @@ function alignOf(value: unknown, fallback: 'left' | 'center' | 'right') {
   return text === 'center' || text === 'right' || text === 'left' ? (text as 'left' | 'center' | 'right') : fallback
 }
 
+/** 图片横向位置：拖动出来的 offsetX 优先，按左/中/右三档就近落到 Word 段落对齐 */
+function alignWithOffset(offset: unknown, align: unknown, fallback: 'left' | 'center' | 'right') {
+  const value = Number(offset)
+  if (offset === undefined || offset === null || !Number.isFinite(value)) return alignOf(align, fallback)
+  return value < 1 / 3 ? 'left' : value > 2 / 3 ? 'right' : 'center'
+}
+
 function sizeFactor(value: unknown): number {
   return value === 'large' ? 1.15 : value === 'small' ? 0.88 : 1
 }
@@ -275,7 +282,7 @@ export async function exportDocx(
       const paragraph = await imageParagraph(
         src,
         node.attrs,
-        alignOf(node.attrs?.align, 'center'),
+        alignWithOffset(node.attrs?.offsetX, node.attrs?.align, 'center'),
         countOf(node.attrs?.gapBefore)
       )
       return paragraph ? [paragraph] : []
@@ -363,7 +370,12 @@ export async function exportDocx(
         }
         try {
           const src = await cropAnswerImage(question.answerImage, block.bbox)
-          const paragraph = await imageParagraph(src, { width: block.width }, block.align, 0)
+          const paragraph = await imageParagraph(
+            src,
+            { width: block.width },
+            alignWithOffset(block.offsetX, block.align, 'center'),
+            0
+          )
           if (paragraph) paragraphs.push(paragraph)
         } catch {
           missingImage += 1

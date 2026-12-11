@@ -54,6 +54,8 @@ export interface AnswerImageBlock {
   /** 图片显示宽度占答案区宽度的比例（0.1~1） */
   width: number
   align: 'left' | 'center' | 'right'
+  /** 横向位置：0 贴左、1 贴右，按图片两侧空余宽度的比例；缺省时按 align 显示 */
+  offsetX?: number
   /** 图片上方间距（行数，0~3） */
   gapBefore?: number
 }
@@ -73,6 +75,8 @@ export interface RichImageBlock {
   bbox?: [number, number, number, number] | null
   width: number
   align: 'left' | 'center' | 'right'
+  /** 横向位置：0 贴左、1 贴右，按图片两侧空余宽度的比例；缺省时按 align 显示 */
+  offsetX?: number
   gapBefore?: number
   unresolved?: boolean
 }

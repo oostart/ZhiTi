@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Loader2 } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, Loader2 } from 'lucide-vue-next'
 import AppModal from './AppModal.vue'
 import { toast } from '../composables/toast'
 
@@ -15,6 +15,8 @@ const props = withDefaults(
     bbox?: [number, number, number, number] | null
     width?: number
     align?: 'left' | 'center' | 'right'
+    /** 横向位置：0 贴左、1 贴右；缺省时按 align 显示 */
+    offsetX?: number
     gapBefore?: number
     editable?: boolean
     unresolved?: boolean
@@ -31,6 +33,7 @@ const props = withDefaults(
     bbox: null,
     width: 1,
     align: 'center',
+    offsetX: undefined,
     gapBefore: 1,
     editable: false,
     unresolved: false,
@@ -43,7 +46,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (event: 'update:width', value: number): void
-  (event: 'update:align', value: 'left' | 'center' | 'right'): void
+  (event: 'update:offsetX', value: number): void
   (event: 'crop', payload: { bbox: [number, number, number, number]; src: string }): void
   (event: 'move', direction: -1 | 1): void
   (event: 'remove'): void
@@ -74,12 +77,25 @@ const safeGap = computed(() => {
 })
 const hasImage = computed(() => !!props.src || (!!props.sourceImage && !!props.bbox))
 
+/** 横向位置：优先用拖动出来的 offsetX，旧数据按 align 折算 */
+const offset = computed(() => {
+  const value = Number(props.offsetX)
+  if (props.offsetX !== undefined && props.offsetX !== null && Number.isFinite(value)) {
+    return Math.max(0, Math.min(1, value))
+  }
+  return props.align === 'left' ? 0 : props.align === 'right' ? 1 : 0.5
+})
+
+/** 操作条跟着图片走，贴边时不被容器裁掉 */
+const barSide = computed(() => (offset.value < 0.34 ? 'left' : offset.value > 0.66 ? 'right' : 'center'))
+
 const figureStyle = computed(() => ({
   width: `${safeWidth.value * 100}%`,
   marginTop: `${safeGap.value * 0.9}em`,
   marginBottom: '0',
-  marginLeft: props.align === 'left' ? '0' : 'auto',
-  marginRight: props.align === 'right' ? '0' : 'auto'
+  // 左间距按「两侧空余宽度」的比例换算，百分比相对的是容器宽度
+  marginLeft: `${offset.value * (1 - safeWidth.value) * 100}%`,
+  marginRight: '0'
 }))
 
 /** 只有原图 + bbox 时，用背景图按归一化坐标裁剪显示 */
@@ -129,6 +145,37 @@ function stopResize() {
   document.body.style.userSelect = ''
   window.removeEventListener('pointermove', onResizeMove)
   window.removeEventListener('pointerup', stopResize)
+}
+
+/* ---------- 横向拖动：按住图片左右移动 ---------- */
+const dragging = ref(false)
+let drag: { startX: number; startOffset: number; freeWidth: number } | null = null
+
+function startDrag(event: PointerEvent) {
+  if (!props.editable || event.button !== 0 || !hasImage.value) return
+  const free = containerWidth() * (1 - safeWidth.value)
+  if (free <= 1) return
+  drag = { startX: event.clientX, startOffset: offset.value, freeWidth: free }
+  dragging.value = true
+  document.body.style.userSelect = 'none'
+  window.addEventListener('pointermove', onDragMove)
+  window.addEventListener('pointerup', stopDrag)
+}
+
+function onDragMove(event: PointerEvent) {
+  if (!drag) return
+  const next = drag.startOffset + (event.clientX - drag.startX) / drag.freeWidth
+  const clamped = Math.max(0, Math.min(1, Math.round(next * 1000) / 1000))
+  if (clamped !== offset.value) emit('update:offsetX', clamped)
+}
+
+function stopDrag() {
+  if (!drag) return
+  drag = null
+  dragging.value = false
+  document.body.style.userSelect = ''
+  window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerup', stopDrag)
 }
 
 /* ---------- 裁剪范围 ---------- */
@@ -260,6 +307,7 @@ async function applyCrop() {
 
 onBeforeUnmount(() => {
   stopResize()
+  stopDrag()
   stopCropDrag()
 })
 </script>
@@ -268,10 +316,14 @@ onBeforeUnmount(() => {
   <div
     ref="root"
     class="figure-block"
-    :class="{ 'is-missing': !hasImage, 'is-editable': props.editable }"
+    :class="{ 'is-missing': !hasImage, 'is-editable': props.editable, 'is-dragging': dragging }"
     :style="figureStyle"
   >
-    <div class="figure-frame">
+    <div
+      class="figure-frame"
+      :title="props.editable ? '按住图片左右拖动可调整横向位置' : undefined"
+      @pointerdown="startDrag"
+    >
       <img v-if="props.src" :src="props.src" alt="图形" draggable="false" />
       <div v-else-if="cropStyle" class="figure-crop-view" :style="cropStyle" />
       <div v-else class="figure-missing">
@@ -289,38 +341,9 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <div v-if="props.editable" class="figure-bar" :class="`is-${props.align}`">
+    <div v-if="props.editable" class="figure-bar" :class="`is-${barSide}`">
       <span class="figure-tag">{{ props.unresolved ? '待确认图形' : props.label }} · {{ Math.round(safeWidth * 100) }}%</span>
       <div class="figure-tools">
-        <div class="figure-align">
-          <button
-            type="button"
-            :class="{ active: props.align === 'left' }"
-            title="左对齐"
-            @mousedown.prevent
-            @click="emit('update:align', 'left')"
-          >
-            <AlignLeft :size="13" />
-          </button>
-          <button
-            type="button"
-            :class="{ active: props.align === 'center' }"
-            title="居中"
-            @mousedown.prevent
-            @click="emit('update:align', 'center')"
-          >
-            <AlignCenter :size="13" />
-          </button>
-          <button
-            type="button"
-            :class="{ active: props.align === 'right' }"
-            title="右对齐"
-            @mousedown.prevent
-            @click="emit('update:align', 'right')"
-          >
-            <AlignRight :size="13" />
-          </button>
-        </div>
         <div v-if="props.canMoveUp || props.canMoveDown" class="figure-move">
           <button
             type="button"
@@ -375,6 +398,7 @@ onBeforeUnmount(() => {
 .figure-block {
   display: block;
   position: relative;
+  box-sizing: border-box;
   margin: 6px 0;
   padding: 8px;
   border: 1px solid transparent;
@@ -388,6 +412,13 @@ onBeforeUnmount(() => {
 }
 .figure-frame {
   position: relative;
+}
+.figure-block.is-editable .figure-frame {
+  cursor: grab;
+  touch-action: none;
+}
+.figure-block.is-dragging .figure-frame {
+  cursor: grabbing;
 }
 .figure-block img {
   display: block;
@@ -503,34 +534,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-.figure-align {
-  display: inline-flex;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-.figure-align button {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-right: 1px solid var(--border);
-  background: #fff;
-  color: var(--text-3);
-  cursor: pointer;
-}
-.figure-align button:last-child {
-  border-right: 0;
-}
-.figure-align button:hover {
-  background: #f4f5fa;
-}
-.figure-align button.active {
-  background: #f5f3ff;
-  color: #5145cd;
 }
 .figure-move {
   display: inline-flex;

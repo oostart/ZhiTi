@@ -80,12 +80,14 @@ function figureToBlock(node: ContentNode): RichImageBlock {
       ? (raw.slice(0, 4).map((value) => Number(value)) as [number, number, number, number])
       : null
   const align = attrs.align === 'left' || attrs.align === 'right' ? attrs.align : 'center'
+  const offsetX = Number(attrs.offsetX)
   return {
     type: 'image',
     src: typeof attrs.src === 'string' ? attrs.src : '',
     bbox,
     width: Number(attrs.width ?? 1) || 1,
     align,
+    offsetX: Number.isFinite(offsetX) ? Math.max(0, Math.min(1, offsetX)) : undefined,
     gapBefore: Number(attrs.gapBefore ?? 1),
     unresolved: !!attrs.unresolved
   }
@@ -100,6 +102,7 @@ function blockToFigure(block: RichImageBlock): ContentNode {
       unresolved: !!block.unresolved,
       width: block.width,
       align: block.align,
+      offsetX: block.offsetX,
       gapBefore: block.gapBefore ?? 1
     }
   }

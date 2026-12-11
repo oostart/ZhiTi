@@ -17,6 +17,7 @@ export const Figure = Node.create({
       unresolved: { default: false },
       width: { default: 1 },
       align: { default: 'center' },
+      offsetX: { default: null },
       gapBefore: { default: 1 }
     }
   },
@@ -34,6 +35,7 @@ export const Figure = Node.create({
             unresolved: !img?.getAttribute('src'),
             width: Number(el.getAttribute('data-width') || 1),
             align: el.getAttribute('data-align') || 'center',
+            offsetX: el.hasAttribute('data-offset-x') ? Number(el.getAttribute('data-offset-x')) : null,
             gapBefore: Number(el.getAttribute('data-gap-before') || 1)
           }
         }
@@ -48,6 +50,7 @@ export const Figure = Node.create({
         'data-figure': 'true',
         'data-width': node.attrs.width,
         'data-align': node.attrs.align,
+        'data-offset-x': node.attrs.offsetX ?? undefined,
         'data-gap-before': node.attrs.gapBefore,
         class: 'figure-block'
       },
