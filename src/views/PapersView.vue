@@ -182,17 +182,15 @@ onMounted(() => {
 
       <div v-else class="paper-grid">
         <article v-for="paper in papers" :key="paper.id" class="paper-card">
-          <div class="paper-cover">
-            <div class="paper-cover-icon"><FileText :size="24" /></div>
-            <div class="paper-cover-meta">
-              <span>{{ subjectName(paper.subject) }}</span>
-              <span>{{ paper.page_count }} 页</span>
-            </div>
-          </div>
           <div class="paper-body">
-            <div class="paper-title" :title="paper.title">{{ paper.title }}</div>
+            <div class="paper-title-row">
+              <span class="paper-type" :class="paper.source_type === 'docx' ? 'is-word' : 'is-pdf'">
+                {{ paper.source_type === 'docx' ? 'Word' : 'PDF' }}
+              </span>
+              <div class="paper-title" :title="paper.title">{{ paper.title }}</div>
+            </div>
             <div class="paper-meta">
-              {{ subjectName(paper.subject) }} · {{ paper.grade || '未填年级' }} · {{ paper.year }} 年
+              {{ subjectName(paper.subject) }} · {{ paper.grade || '未填年级' }} · {{ paper.year }} 年 · {{ paper.page_count }} 页
             </div>
             <div class="paper-stats">
               <span class="stat-inline"
@@ -202,7 +200,7 @@ onMounted(() => {
             </div>
             <div class="paper-actions">
               <button class="btn btn-primary btn-sm" @click="continueCut(paper.id)">
-                <Scissors :size="12" /> {{ questionCount(paper.id) ? '继续切割' : '开始切割' }}
+                <Scissors :size="12" /> 切题
               </button>
               <button class="btn btn-sm btn-ghost" title="自动切题（即将上线）" @click="autoSegment(paper.id)">
                 <ScanSearch :size="12" /> 自动切题
@@ -311,7 +309,9 @@ onMounted(() => {
 }
 .paper-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  /* 卡片宽度贴合底部按钮行所需宽度，不再被拉伸填满整行 */
+  grid-template-columns: repeat(auto-fill, 248px);
+  justify-content: start;
   gap: 14px;
 }
 .paper-card {
@@ -329,49 +329,54 @@ onMounted(() => {
   box-shadow: var(--shadow);
   transform: translateY(-1px);
 }
-.paper-cover {
-  height: 92px;
-  padding: 14px 16px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  background: linear-gradient(135deg, #eef0ff 0%, #f8faff 60%, #eef7ff 100%);
-  color: var(--accent);
-}
-.paper-cover-icon {
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(79, 70, 229, 0.12);
-}
-.paper-cover-meta {
-  display: flex;
-  gap: 8px;
-  font-size: 11.5px;
-  color: var(--text-2);
-}
 .paper-body {
-  padding: 13px 16px 14px;
+  padding: 13px 14px 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   flex: 1;
 }
+.paper-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.paper-type {
+  flex: none;
+  margin-top: 1px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  background: #f4f5fa;
+}
+.paper-type.is-pdf {
+  border-color: #f3c9c4;
+  background: #fdf2f1;
+  color: #b42318;
+}
+.paper-type.is-word {
+  border-color: #c3d4f5;
+  background: #eff4ff;
+  color: #1d4ed8;
+}
 .paper-title {
+  min-width: 0;
   font-size: 14px;
   font-weight: 650;
   line-height: 1.45;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 .paper-meta {
   font-size: 12px;
   color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .paper-stats {
   display: flex;
@@ -384,10 +389,16 @@ onMounted(() => {
 }
 .paper-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px dashed var(--border);
+}
+/* 编辑/删除图标按钮收窄，保证四个按钮始终一行 */
+.paper-actions .btn-icon {
+  width: 26px;
+  height: 26px;
 }
 </style>

@@ -46,6 +46,8 @@ export interface UiState {
   bankKeyword: string
   /** 每份试卷最后浏览的页码，切换视图/试卷后恢复 */
   cutPageByPaper: Record<number, number>
+  /** 用户已进入切题页：之后从其它页面点回「试卷库」时直接回到切题页 */
+  cutViewActive: boolean
   /** 切割页暂存的答案区域，用于跳转题库选择目标题目 */
   pendingAnswers: PendingAnswer[]
   activePendingAnswerId: number | null
@@ -91,6 +93,7 @@ export const ui = reactive<UiState>({
   exportOpen: false,
   bankKeyword: '',
   cutPageByPaper: {},
+  cutViewActive: false,
   pendingAnswers: [],
   activePendingAnswerId: null,
   paletteOpen: false,
@@ -487,6 +490,7 @@ export async function reloadStore(): Promise<void> {
   ui.exportIds = []
   ui.bankKeyword = ''
   ui.cutPageByPaper = {}
+  ui.cutViewActive = false
   ui.pendingAnswers = []
   ui.activePendingAnswerId = null
   sessionStorage.removeItem(PENDING_ANSWER_FLAG)

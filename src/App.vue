@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
-import { FilePlus2, Library, ListChecks, Search, Settings } from 'lucide-vue-next'
+import { ArrowLeft, FilePlus2, Library, ListChecks, Search, Settings } from 'lucide-vue-next'
 import ToastHost from './components/ToastHost.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import ShortcutsDialog from './components/ShortcutsDialog.vue'
@@ -52,7 +52,18 @@ function isActive(path: string): boolean {
 }
 
 function go(path: string): void {
+  // 已进入切题页后，从其它页面点回「试卷库」直接回到切题页
+  if (path === '/papers' && ui.cutViewActive && ui.activePaperId) {
+    void router.push(`/papers/${ui.activePaperId}/cut`)
+    return
+  }
   void router.push(path)
+}
+
+/** 显式回到试卷库列表（logo / 切题页返回按钮） */
+function backToPapers(): void {
+  ui.cutViewActive = false
+  void router.push('/papers')
 }
 
 /** 取消选择：退出选择模式并清空已选题目，选择块随之关闭 */
@@ -149,7 +160,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
   <div v-else class="app-shell">
     <aside class="sidebar">
-      <div class="sidebar-brand">
+      <div class="sidebar-brand" title="返回试卷库" @click="backToPapers">
         <img class="brand-mark" :src="logoUrl" alt="知题" style="width: 30px; height: 30px" />
         <div>
           <div class="brand-name">知题</div>
@@ -199,6 +210,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span class="kbd">Ctrl K</span>
           </button>
           <button
+            v-if="route.path.startsWith('/papers/')"
+            class="btn btn-sm btn-select"
+            title="返回试卷库"
+            @click="backToPapers"
+          >
+            <ArrowLeft :size="14" /> 返回
+          </button>
+          <button
             v-if="route.path === '/library'"
             class="btn btn-sm"
             :class="ui.selectMode ? 'btn-select-cancel' : 'btn-select'"
@@ -235,6 +254,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   align-items: center;
   gap: 9px;
   padding: 2px 8px 14px;
+  cursor: pointer;
+}
+.sidebar-brand:hover .brand-name {
+  color: var(--accent);
 }
 .brand-name {
   font-size: 14px;

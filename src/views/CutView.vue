@@ -416,6 +416,8 @@ onMounted(() => {
   // 路由是唯一事实来源：直接进入 /papers/:paperId/cut 时按路由参数选中试卷
   const routePaperId = Number(route.params.paperId)
   if (routePaperId && routePaperId !== ui.activePaperId) ui.activePaperId = routePaperId
+  // 记住「已在切题页」：之后从其它页面点回试卷库仍回到这里
+  ui.cutViewActive = true
   if (stageRef.value) {
     resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
