@@ -40,7 +40,6 @@ const bbox = computed(() => {
       :crop-to-data-url="true"
       @update:width="(value) => props.updateAttributes({ width: value })"
       @update:align="(value) => props.updateAttributes({ align: value })"
-      @update:gap-before="(value) => props.updateAttributes({ gapBefore: value })"
       @crop="(payload) => props.updateAttributes({ src: payload.src, bbox: payload.bbox, unresolved: false })"
       @remove="deleteNode?.()"
     />

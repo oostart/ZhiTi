@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import FigureBlock from './FigureBlock.vue'
 import { renderMathText } from '../utils/mathText'
+import { canMoveFigure } from '../utils/contentDoc'
 import { normalizeNumberedList } from '../utils/text'
 import type { RichBlock, RichImageBlock } from '../types'
 
@@ -36,6 +37,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   (event: 'update:text', value: string): void
   (event: 'update:block', index: number, patch: Partial<RichImageBlock>): void
+  (event: 'move:block', index: number, direction: -1 | 1): void
   (event: 'remove:block', index: number): void
 }>()
 
@@ -116,10 +118,12 @@ watch(
                 :unresolved="!!block.unresolved"
                 :label="props.figureLabel"
                 :crop-to-data-url="props.cropToDataUrl"
+                :can-move-up="canMoveFigure(props.blocks, index, -1)"
+                :can-move-down="canMoveFigure(props.blocks, index, 1)"
                 @update:width="(value) => emit('update:block', index, { width: value })"
                 @update:align="(value) => emit('update:block', index, { align: value })"
-                @update:gap-before="(value) => emit('update:block', index, { gapBefore: value })"
                 @crop="(payload) => onCrop(index, payload)"
+                @move="(direction) => emit('move:block', index, direction)"
                 @remove="emit('remove:block', index)"
               />
             </div>
@@ -164,7 +168,6 @@ watch(
             :crop-to-data-url="props.cropToDataUrl"
             @update:width="(value) => emit('update:block', entry.index, { width: value })"
             @update:align="(value) => emit('update:block', entry.index, { align: value })"
-            @update:gap-before="(value) => emit('update:block', entry.index, { gapBefore: value })"
             @crop="(payload) => onCrop(entry.index, payload)"
             @remove="emit('remove:block', entry.index)"
           />

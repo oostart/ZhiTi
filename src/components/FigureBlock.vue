@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { AlignCenter, AlignLeft, AlignRight, Loader2 } from 'lucide-vue-next'
+import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, Loader2 } from 'lucide-vue-next'
 import AppModal from './AppModal.vue'
 import { toast } from '../composables/toast'
 
@@ -21,6 +21,9 @@ const props = withDefaults(
     label?: string
     /** 裁剪后是否需要生成新的图片数据（题目图形存 src，答案图片块只存 bbox） */
     cropToDataUrl?: boolean
+    /** 能否在正文里向上/向下挪一行 */
+    canMoveUp?: boolean
+    canMoveDown?: boolean
   }>(),
   {
     src: '',
@@ -32,15 +35,17 @@ const props = withDefaults(
     editable: false,
     unresolved: false,
     label: '图形',
-    cropToDataUrl: false
+    cropToDataUrl: false,
+    canMoveUp: false,
+    canMoveDown: false
   }
 )
 
 const emit = defineEmits<{
   (event: 'update:width', value: number): void
   (event: 'update:align', value: 'left' | 'center' | 'right'): void
-  (event: 'update:gapBefore', value: number): void
   (event: 'crop', payload: { bbox: [number, number, number, number]; src: string }): void
+  (event: 'move', direction: -1 | 1): void
   (event: 'remove'): void
 }>()
 
@@ -316,15 +321,26 @@ onBeforeUnmount(() => {
             <AlignRight :size="13" />
           </button>
         </div>
-        <select
-          class="figure-gap"
-          :value="safeGap"
-          title="上方间距"
-          @mousedown.prevent
-          @change="emit('update:gapBefore', Number(($event.target as HTMLSelectElement).value))"
-        >
-          <option v-for="level in 4" :key="level - 1" :value="level - 1">{{ level - 1 }} 行间距</option>
-        </select>
+        <div v-if="props.canMoveUp || props.canMoveDown" class="figure-move">
+          <button
+            type="button"
+            title="上移一行"
+            :disabled="!props.canMoveUp"
+            @mousedown.prevent
+            @click="emit('move', -1)"
+          >
+            <ArrowUp :size="13" />
+          </button>
+          <button
+            type="button"
+            title="下移一行"
+            :disabled="!props.canMoveDown"
+            @mousedown.prevent
+            @click="emit('move', 1)"
+          >
+            <ArrowDown :size="13" />
+          </button>
+        </div>
         <button v-if="props.sourceImage" type="button" class="figure-crop" @mousedown.prevent @click="openCrop">
           调整范围
         </button>
@@ -361,9 +377,14 @@ onBeforeUnmount(() => {
   position: relative;
   margin: 6px 0;
   padding: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: 8px;
   background: #fff;
+  transition: border-color 0.15s;
+}
+.figure-block.is-editable:hover,
+.figure-block:focus-within {
+  border-color: var(--border);
 }
 .figure-frame {
   position: relative;
@@ -381,6 +402,7 @@ onBeforeUnmount(() => {
 }
 .figure-block.is-missing {
   border-style: dashed;
+  border-color: var(--border);
 }
 .figure-missing {
   display: grid;
@@ -510,15 +532,33 @@ onBeforeUnmount(() => {
   background: #f5f3ff;
   color: #5145cd;
 }
-.figure-gap {
-  height: 24px;
-  padding: 0 4px;
+.figure-move {
+  display: inline-flex;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+.figure-move button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--border);
   background: #fff;
   color: var(--text-2);
-  font-size: 11px;
-  outline: none;
+  cursor: pointer;
+}
+.figure-move button:last-child {
+  border-right: 0;
+}
+.figure-move button:hover:not(:disabled) {
+  background: #f4f5fa;
+}
+.figure-move button:disabled {
+  color: #c7ccd8;
+  cursor: not-allowed;
 }
 .figure-crop {
   height: 24px;

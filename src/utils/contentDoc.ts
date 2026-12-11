@@ -181,3 +181,35 @@ export function blocksToText(blocks: RichBlock[]): string {
     .map((block) => block.text)
     .join('\n')
 }
+
+/** 图片块能否按行上移/下移：只有与文字块相邻时才有行可挪 */
+export function canMoveFigure(blocks: RichBlock[], index: number, direction: -1 | 1): boolean {
+  const neighbor = blocks[index + direction]
+  return !!neighbor && neighbor.type === 'text'
+}
+
+/**
+ * 把图片块挪到相邻文字块的上一行/下一行之间：
+ * 上移 = 跨过上方文字块的最后一行；下移 = 跨过下方文字块的第一行。
+ * 挪不动时返回 null。
+ */
+export function moveFigureBlock(blocks: RichBlock[], index: number, direction: -1 | 1): RichBlock[] | null {
+  const figure = blocks[index]
+  if (!figure || figure.type !== 'image') return null
+  const neighborIndex = index + direction
+  const neighbor = blocks[neighborIndex]
+  if (!neighbor || neighbor.type !== 'text') return null
+
+  const lines = neighbor.text.replace(/\r\n/g, '\n').split('\n')
+  if (!lines.length) return null
+  const moved = direction === -1 ? lines.pop()! : lines.shift()!
+  const rest = lines.join('\n')
+  const restBlock: RichBlock[] = rest ? [{ type: 'text', text: rest }] : []
+  const movedBlock: RichBlock[] = [{ type: 'text', text: moved }]
+
+  const before = blocks.slice(0, Math.min(index, neighborIndex))
+  const after = blocks.slice(Math.max(index, neighborIndex) + 1)
+  return direction === -1
+    ? [...before, ...restBlock, figure, ...movedBlock, ...after]
+    : [...before, ...movedBlock, figure, ...restBlock, ...after]
+}

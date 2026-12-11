@@ -6,7 +6,7 @@ import AppModal from './AppModal.vue'
 import PaperSourceViewer from './PaperSourceViewer.vue'
 import { compressImage } from '../utils/image'
 import { hasContentDoc } from '../utils/layout'
-import { blocksToDoc, blocksToText, docToBlocks } from '../utils/contentDoc'
+import { blocksToDoc, blocksToText, docToBlocks, moveFigureBlock } from '../utils/contentDoc'
 import { renderMathText } from '../utils/mathText'
 import { normalizeNumberedList } from '../utils/text'
 import { toast } from '../composables/toast'
@@ -103,6 +103,13 @@ function removeQuestionBlock(index: number) {
   emitQuestionBlocks(questionBlocks.value.filter((_, position) => position !== index))
 }
 
+/** 把图形挪到相邻两行之间（上移一行 / 下移一行） */
+function moveQuestionBlock(index: number, direction: -1 | 1) {
+  const next = moveFigureBlock(questionBlocks.value, index, direction)
+  if (!next) return
+  emitQuestionBlocks(next)
+}
+
 /** 答案图片块：只写回答案支持的字段 */
 function updateAnswerBlock(index: number, patch: Partial<RichImageBlock>) {
   const next = props.answerBlocks.map((block, position) => {
@@ -110,7 +117,6 @@ function updateAnswerBlock(index: number, patch: Partial<RichImageBlock>) {
     const updated: AnswerImageBlock = { ...block }
     if (patch.width !== undefined) updated.width = patch.width
     if (patch.align !== undefined) updated.align = patch.align
-    if (patch.gapBefore !== undefined) updated.gapBefore = patch.gapBefore
     if (patch.bbox) updated.bbox = patch.bbox
     return updated
   })
@@ -321,6 +327,7 @@ onMounted(() =>
                   figure-caption="题目附图"
                   @update:text="updateQuestionText"
                   @update:block="updateQuestionBlock"
+                  @move:block="moveQuestionBlock"
                   @remove:block="removeQuestionBlock"
                 />
               </div>
