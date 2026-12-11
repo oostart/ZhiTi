@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { FileText, Pencil, Plus, ScanSearch, Scissors, Search, Trash2, X } from 'lucide-vue-next'
+import { FileText, Pencil, Plus, Scissors, Search, Trash2, X } from 'lucide-vue-next'
 import AppModal from '../components/AppModal.vue'
 import ImportDialog from '../components/papers/ImportDialog.vue'
 import { deletePaper, questionCountByPaper, state, ui, updatePaper } from '../store'
@@ -52,10 +52,6 @@ function formatDate(iso: string): string {
 function continueCut(paperId: number): void {
   ui.activePaperId = paperId
   void router.push(`/papers/${paperId}/cut`)
-}
-
-function autoSegment(paperId: number): void {
-  ui.autoSegmentPaperId = paperId
 }
 
 function onImported(paperId: number): void {
@@ -219,10 +215,7 @@ onMounted(() => {
               <button class="btn btn-primary btn-sm" @click="continueCut(paper.id)">
                 <Scissors :size="12" /> 切题
               </button>
-              <button class="btn btn-sm btn-ghost" title="自动切题（即将上线）" @click="autoSegment(paper.id)">
-                <ScanSearch :size="12" /> 自动切题
-              </button>
-              <button class="btn btn-ghost btn-icon" title="编辑试卷信息" @click="openEdit(paper)">
+              <button class="btn btn-ghost btn-icon paper-actions-end" title="编辑试卷信息" @click="openEdit(paper)">
                 <Pencil :size="14" />
               </button>
               <button class="btn btn-ghost btn-icon" title="删除试卷" @click="pendingDelete = paper">
@@ -423,9 +416,13 @@ onMounted(() => {
   padding-top: 8px;
   border-top: 1px dashed var(--border);
 }
-/* 编辑/删除图标按钮收窄，保证四个按钮始终一行 */
+/* 编辑/删除图标按钮收窄，保证按钮始终一行 */
 .paper-actions .btn-icon {
   width: 26px;
   height: 26px;
+}
+/* 编辑与删除靠右对齐，「切题」留在左侧 */
+.paper-actions .paper-actions-end {
+  margin-left: auto;
 }
 </style>
