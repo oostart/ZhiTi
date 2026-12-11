@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Brain, Image as ImageIcon, ImagePlus, Loader2, Save, Sparkles, Tag, Trash2, X } from 'lucide-vue-next'
+import { Brain, Eye, ImagePlus, Loader2, Save, Sparkles, Tag, X } from 'lucide-vue-next'
 import RichContent from './RichContent.vue'
 import AppModal from './AppModal.vue'
 import PaperSourceViewer from './PaperSourceViewer.vue'
@@ -45,7 +45,6 @@ const emit = defineEmits<{
   (event: 'save'): void
   (event: 'relayout'): void
   (event: 'close'): void
-  (event: 'delete'): void
   (event: 'update:answer', value: string): void
   (event: 'update:answer-image', value: string): void
   (event: 'update:answer-blocks', value: AnswerBlock[]): void
@@ -274,12 +273,12 @@ onMounted(() =>
             </label>
             <span class="paper-actions-divider" />
             <button
-              class="btn btn-ghost btn-sm"
+              class="btn btn-ghost btn-icon"
               :disabled="!props.image && !props.answerImage"
               title="查看原图裁剪与答案原图"
               @click="sourceOpen = true"
             >
-              <ImageIcon :size="14" /> 查看原图
+              <Eye :size="16" />
             </button>
             <button class="btn btn-ghost btn-sm" :disabled="props.recognizing" @click="emit('relayout')">
               <Loader2 v-if="props.recognizing" :size="14" class="spin" />
@@ -288,9 +287,6 @@ onMounted(() =>
             </button>
             <button class="btn btn-primary btn-sm" :disabled="!props.dirty" @click="emit('save')">
               <Save :size="14" /> 保存
-            </button>
-            <button class="btn btn-ghost btn-icon paper-delete" title="删除题目" @click="emit('delete')">
-              <Trash2 :size="15" />
             </button>
             <button class="btn btn-ghost btn-icon" title="关闭" @click="emit('close')">
               <X :size="16" />
@@ -537,13 +533,6 @@ onMounted(() =>
   height: 18px;
   margin: 0 4px;
   background: var(--border);
-}
-.paper-delete {
-  color: var(--zt-state-error);
-}
-.paper-delete:hover {
-  background: var(--zt-state-error-tertiary);
-  color: var(--zt-state-error);
 }
 .paper-attr {
   display: flex;

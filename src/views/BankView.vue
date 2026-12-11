@@ -1126,11 +1126,15 @@ onBeforeUnmount(() => {
             ></div>
 
             <footer class="q-row-foot">
-              <span class="q-foot-item">
-                <FileText :size="12" /> {{ paperOf(question)?.title || '未关联试卷' }}
+              <span class="q-foot-item q-foot-paper" :title="paperOf(question)?.title || '未关联试卷'">
+                <FileText :size="12" />
+                <span class="q-foot-text">{{ paperOf(question)?.title || '未关联试卷' }}</span>
               </span>
-              <span class="q-foot-item">{{ formatDate(question.created_at) }}</span>
+              <span class="q-foot-item q-foot-date">{{ formatDate(question.created_at) }}</span>
               <div class="q-row-actions" @click.stop>
+                <button class="btn btn-ghost btn-icon q-delete" title="删除题目" @click="pendingDelete = question">
+                  <Trash2 :size="15" />
+                </button>
                 <button class="btn btn-ghost btn-icon" title="查看原图" @click="previewImage(question)">
                   <Eye :size="15" />
                 </button>
@@ -1283,7 +1287,6 @@ onBeforeUnmount(() => {
       @ai="runAi"
       @save="saveDraft()"
       @relayout="relayoutFromPaper"
-      @delete="pendingDelete = draft"
       @close="paperOpen = false"
     />
 
@@ -1449,15 +1452,36 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+.q-foot-item svg {
+  flex: none;
+}
+/* 试卷名可长可短：占剩余空间并在过长时省略，日期与按钮不参与压缩 */
+.q-foot-paper {
+  flex: 1 1 auto;
+}
+.q-foot-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.q-foot-date {
+  flex: none;
+}
 .q-row-actions {
   margin-left: auto;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.q-delete {
+  color: var(--zt-state-error);
+}
+.q-delete:hover {
+  background: var(--zt-state-error-tertiary);
+  color: var(--zt-state-error);
 }
 .view.answer-picking .bank-content {
   padding-bottom: 118px;
