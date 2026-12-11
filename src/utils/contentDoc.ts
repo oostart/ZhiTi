@@ -251,6 +251,66 @@ export function clearDanglingSameRow<T extends RichBlock>(blocks: T[]): T[] {
   })
 }
 
+export interface RowLayout {
+  /** 每张图相对基础位置的平移量（px） */
+  shifts: number[]
+  /** 每张图最多还能往右挪多少（px）：到相邻图片为止，不会重叠 */
+  maxes: number[]
+  /** 整行空余（px）：offsetX 的换算基准 */
+  span: number
+}
+
+function clamp01(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
+}
+
+/**
+ * 同行多图的横向排布：
+ * 每张图按 offsetX（0~1）在「整行空余」里右移，再统一解约束——
+ * 1. 任何图都不会压到下一张（会挡住的那张自己停下）；
+ * 2. 任何图都不会越出行容器右边界；
+ * 3. 绝不把相邻图片推走：后面的图只会被前面的图「挡住」，不会因为前面的图想右移而跟着右移。
+ * maxes 给出每张图当前还能往右挪的上限（受下一张图的当前位置限制）。
+ */
+export function solveRowLayout(
+  widths: number[],
+  offsets: number[],
+  container: number,
+  gap = 8
+): RowLayout {
+  const count = widths.length
+  if (!count) return { shifts: [], maxes: [], span: 0 }
+  const used = widths.reduce((sum, width) => sum + width, 0) + gap * (count - 1)
+  const span = Math.max(0, container - used)
+
+  const base: number[] = []
+  let cursor = 0
+  for (let index = 0; index < count; index += 1) {
+    base.push(cursor)
+    cursor += widths[index] + gap
+  }
+
+  // 整行放不下时不挪动（保持原有堆叠表现），避免越界重叠
+  if (span <= 0) return { shifts: base.map(() => 0), maxes: base.map(() => 0), span: 0 }
+
+  // 每张图先各自按拖动结果定位：不越过自己的基础位置（不能往左）、也不越出右边界
+  const positions = base.map((value, index) => {
+    const desired = value + clamp01(Number(offsets[index])) * span
+    return Math.min(desired, Math.max(value, container - widths[index]))
+  })
+  // 从右到左：被下一张图挡住时自己停下，不去推别人
+  const last = count - 1
+  for (let index = last - 1; index >= 0; index -= 1) {
+    positions[index] = Math.min(positions[index], positions[index + 1] - widths[index] - gap)
+  }
+
+  const shifts = positions.map((value, index) => Math.max(0, value - base[index]))
+  const maxes = positions.map((value, index) =>
+    index < last ? Math.max(0, positions[index + 1] - widths[index] - gap - base[index]) : span
+  )
+  return { shifts, maxes, span }
+}
+
 /**
  * 把图片块挪到相邻文字块的上一行/下一行之间：
  * 上移 = 跨过上方文字块的最后一行；下移 = 跨过下方文字块的第一行。

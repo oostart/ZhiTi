@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import FigureBlock from './FigureBlock.vue'
 import { renderMathText } from '../utils/mathText'
-import { canMoveFigure } from '../utils/contentDoc'
+import { canMoveFigure, solveRowLayout, type RowLayout } from '../utils/contentDoc'
 import type { RichBlock, RichImageBlock } from '../types'
 
 /**
@@ -103,6 +103,79 @@ function rowStyle(count: number): Record<string, string> {
   return { '--row-gap-share': `${((ROW_GAP * (count - 1)) / count).toFixed(2)}px` }
 }
 
+/* ---------- 同行排布：统一测量 + 防重叠求解（求解逻辑在 utils/contentDoc） ---------- */
+interface RowMetric {
+  container: number
+  widths: number[]
+}
+
+const rowEls = new Map<string, HTMLElement>()
+const rowMetrics = ref<Record<string, RowMetric>>({})
+let rowObserver: ResizeObserver | null = null
+
+function measureRows() {
+  const next: Record<string, RowMetric> = {}
+  for (const [key, element] of rowEls) {
+    next[key] = {
+      container: element.clientWidth,
+      widths: Array.from(element.children).map((child) => (child as HTMLElement).offsetWidth)
+    }
+  }
+  rowMetrics.value = next
+}
+
+function observeRowElement(element: HTMLElement) {
+  rowObserver?.observe(element)
+  for (const child of Array.from(element.children)) rowObserver?.observe(child)
+}
+
+function setRowRef(key: string, value: unknown) {
+  const element = value instanceof HTMLElement ? value : null
+  if (element) {
+    if (rowEls.get(key) === element) return
+    rowEls.set(key, element)
+    observeRowElement(element)
+    measureRows()
+  } else if (rowEls.delete(key)) {
+    measureRows()
+  }
+}
+
+const rowLayouts = computed<Record<string, RowLayout>>(() => {
+  const out: Record<string, RowLayout> = {}
+  for (const segment of segments.value) {
+    if (segment.figures.length < 2) continue
+    const metric = rowMetrics.value[segment.key]
+    if (!metric || metric.widths.length !== segment.figures.length) continue
+    out[segment.key] = solveRowLayout(
+      metric.widths,
+      segment.figures.map((entry) => Number(entry.block.offsetX)),
+      metric.container,
+      ROW_GAP
+    )
+  }
+  return out
+})
+
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined') {
+    rowObserver = new ResizeObserver(() => measureRows())
+    for (const element of rowEls.values()) observeRowElement(element)
+  }
+  measureRows()
+})
+
+onBeforeUnmount(() => {
+  rowObserver?.disconnect()
+  rowObserver = null
+})
+
+watch(
+  () => props.blocks,
+  () => nextTick(measureRows),
+  { deep: true }
+)
+
 /** 原文照排：题号、小问标号按识别结果原样显示，不统一成「（n）」 */
 function blockHtml(text: string): string {
   return renderMathText(text)
@@ -163,10 +236,11 @@ watch(
               class="rich-figure"
               :class="{ 'is-row': segment.figures.length > 1 }"
               :style="rowStyle(segment.figures.length)"
+              :ref="(el) => setRowRef(segment.key, el)"
               @click.stop
             >
               <FigureBlock
-                v-for="entry in segment.figures"
+                v-for="(entry, position) in segment.figures"
                 :key="entry.index"
                 :src="entry.block.src || ''"
                 :source-image="props.sourceImage"
@@ -176,6 +250,9 @@ watch(
                 :offset-x="entry.block.offsetX"
                 :gap-before="entry.block.gapBefore ?? 0"
                 :in-row="segment.figures.length > 1"
+                :row-shift="rowLayouts[segment.key]?.shifts[position] ?? 0"
+                :row-max="rowLayouts[segment.key]?.maxes[position] ?? 0"
+                :row-span="rowLayouts[segment.key]?.span ?? 0"
                 :editable="props.editable"
                 :unresolved="!!entry.block.unresolved"
                 :label="props.figureLabel"
@@ -217,10 +294,11 @@ watch(
           class="rich-figure"
           :class="{ 'is-row': group.figures.length > 1 }"
           :style="rowStyle(group.figures.length)"
+          :ref="(el) => setRowRef(group.key, el)"
           @mousedown.prevent
         >
           <FigureBlock
-            v-for="entry in group.figures"
+            v-for="(entry, position) in group.figures"
             :key="entry.index"
             :src="entry.block.src || ''"
             :source-image="props.sourceImage"
@@ -230,6 +308,9 @@ watch(
             :offset-x="entry.block.offsetX"
             :gap-before="entry.block.gapBefore ?? 0"
             :in-row="group.figures.length > 1"
+            :row-shift="rowLayouts[group.key]?.shifts[position] ?? 0"
+            :row-max="rowLayouts[group.key]?.maxes[position] ?? 0"
+            :row-span="rowLayouts[group.key]?.span ?? 0"
             :editable="props.editable"
             :unresolved="!!entry.block.unresolved"
             :label="props.figureLabel"

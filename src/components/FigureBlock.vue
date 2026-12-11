@@ -28,6 +28,12 @@ const props = withDefaults(
     canMoveDown?: boolean
     /** 与别的图片排在同一行：横向位置交给行内排布，不再用左右外边距 */
     inRow?: boolean
+    /** 同行时由父级算好的横向平移量（px） */
+    rowShift?: number
+    /** 同行时本图最多能往右挪多少（px）：到相邻图片为止，不会重叠 */
+    rowMax?: number
+    /** 同行空余总宽（px）：offsetX 的换算基准 */
+    rowSpan?: number
   }>(),
   {
     src: '',
@@ -43,7 +49,10 @@ const props = withDefaults(
     cropToDataUrl: false,
     canMoveUp: false,
     canMoveDown: false,
-    inRow: false
+    inRow: false,
+    rowShift: 0,
+    rowMax: 0,
+    rowSpan: 0
   }
 )
 
@@ -92,6 +101,10 @@ const offset = computed(() => {
 /** 操作条跟着图片走，贴边时不被容器裁掉 */
 const barSide = computed(() => (offset.value < 0.34 ? 'left' : offset.value > 0.66 ? 'right' : 'center'))
 
+/* ---------- 同行排布：位置由父级统一计算（rowShift），本组件只负责平移与拖动 ---------- */
+/** 父级算好的横向平移量（px）：已保证不与相邻图片重叠、不越出行容器 */
+const rowShift = computed(() => (props.inRow ? Number(props.rowShift) || 0 : 0))
+
 const figureStyle = computed(() => ({
   // 同行排布时由父级 flex 负责横向排布；扣掉自己该摊的间距份额，保证总宽不超出容器、不会被 flex 压缩
   width: props.inRow
@@ -99,9 +112,11 @@ const figureStyle = computed(() => ({
     : `${safeWidth.value * 100}%`,
   marginTop: `${safeGap.value * 0.9}em`,
   marginBottom: '0',
-  // 左间距按「两侧空余宽度」的比例换算，百分比相对的是容器宽度；同行排布时交给 flex
+  // 左间距按「两侧空余宽度」的比例换算，百分比相对的是容器宽度
   marginLeft: props.inRow ? '0' : `${offset.value * (1 - safeWidth.value) * 100}%`,
-  marginRight: '0'
+  marginRight: '0',
+  // 同行时用 transform 平移：只挪自己，不改变布局，旁边的图不会被挤动
+  transform: props.inRow ? `translateX(${rowShift.value}px)` : undefined
 }))
 
 /** 只有原图 + bbox 时，用背景图按归一化坐标裁剪显示 */
@@ -155,13 +170,20 @@ function stopResize() {
 
 /* ---------- 横向拖动：按住图片左右移动 ---------- */
 const dragging = ref(false)
-let drag: { startX: number; startOffset: number; freeWidth: number } | null = null
+let drag: { startX: number; startOffset: number; startShift: number; freeWidth: number } | null = null
 
 function startDrag(event: PointerEvent) {
-  if (!props.editable || props.inRow || event.button !== 0 || !hasImage.value) return
-  const free = containerWidth() * (1 - safeWidth.value)
-  if (free <= 1) return
-  drag = { startX: event.clientX, startOffset: offset.value, freeWidth: free }
+  if (!props.editable || event.button !== 0 || !hasImage.value) return
+  if (props.inRow) {
+    // 同行：可挪范围由父级给出（到相邻图片为止，不会重叠）
+    const span = Number(props.rowSpan) || 0
+    if (span <= 1 || Number(props.rowMax) <= 1) return
+    drag = { startX: event.clientX, startOffset: offset.value, startShift: rowShift.value, freeWidth: span }
+  } else {
+    const free = containerWidth() * (1 - safeWidth.value)
+    if (free <= 1) return
+    drag = { startX: event.clientX, startOffset: offset.value, startShift: 0, freeWidth: free }
+  }
   dragging.value = true
   document.body.style.userSelect = 'none'
   window.addEventListener('pointermove', onDragMove)
@@ -170,7 +192,16 @@ function startDrag(event: PointerEvent) {
 
 function onDragMove(event: PointerEvent) {
   if (!drag) return
-  const next = drag.startOffset + (event.clientX - drag.startX) / drag.freeWidth
+  const delta = event.clientX - drag.startX
+  if (props.inRow) {
+    const span = Math.max(1, Number(props.rowSpan) || 1)
+    const max = Math.max(0, Number(props.rowMax) || 0)
+    const desired = Math.max(0, Math.min(max, drag.startShift + delta))
+    const next = Math.round((desired / span) * 1000) / 1000
+    if (next !== props.offsetX) emit('update:offsetX', next)
+    return
+  }
+  const next = drag.startOffset + delta / drag.freeWidth
   const clamped = Math.max(0, Math.min(1, Math.round(next * 1000) / 1000))
   if (clamped !== offset.value) emit('update:offsetX', clamped)
 }
@@ -415,6 +446,11 @@ onBeforeUnmount(() => {
 .figure-block.is-editable:hover,
 .figure-block:focus-within {
   border-color: var(--border);
+  /* 同行平移后可能压在相邻图片上：悬停/操作时浮到上层 */
+  z-index: 3;
+}
+.figure-block.is-dragging {
+  z-index: 4;
 }
 .figure-frame {
   position: relative;
