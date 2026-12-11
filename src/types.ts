@@ -56,6 +56,8 @@ export interface AnswerImageBlock {
   align: 'left' | 'center' | 'right'
   /** 横向位置：0 贴左、1 贴右，按图片两侧空余宽度的比例；缺省时按 align 显示 */
   offsetX?: number
+  /** 与上一张图片排在同一行（两侧宽度放得下时才生效） */
+  sameRow?: boolean
   /** 图片上方间距（行数，0~3） */
   gapBefore?: number
 }
@@ -77,6 +79,8 @@ export interface RichImageBlock {
   align: 'left' | 'center' | 'right'
   /** 横向位置：0 贴左、1 贴右，按图片两侧空余宽度的比例；缺省时按 align 显示 */
   offsetX?: number
+  /** 与上一张图片排在同一行（两侧宽度放得下时才生效） */
+  sameRow?: boolean
   gapBefore?: number
   unresolved?: boolean
 }

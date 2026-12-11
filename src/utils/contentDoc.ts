@@ -81,31 +81,33 @@ function figureToBlock(node: ContentNode): RichImageBlock {
       : null
   const align = attrs.align === 'left' || attrs.align === 'right' ? attrs.align : 'center'
   const offsetX = Number(attrs.offsetX)
-  return {
+  const block: RichImageBlock = {
     type: 'image',
     src: typeof attrs.src === 'string' ? attrs.src : '',
     bbox,
     width: Number(attrs.width ?? 1) || 1,
     align,
-    offsetX: Number.isFinite(offsetX) ? Math.max(0, Math.min(1, offsetX)) : undefined,
     gapBefore: Number(attrs.gapBefore ?? 1),
     unresolved: !!attrs.unresolved
   }
+  // 可选字段只在有值时写入，避免给旧数据平白添字段
+  if (Number.isFinite(offsetX)) block.offsetX = Math.max(0, Math.min(1, offsetX))
+  if (attrs.sameRow) block.sameRow = true
+  return block
 }
 
 function blockToFigure(block: RichImageBlock): ContentNode {
-  return {
-    type: 'figure',
-    attrs: {
-      src: block.src ?? '',
-      bbox: block.bbox ?? null,
-      unresolved: !!block.unresolved,
-      width: block.width,
-      align: block.align,
-      offsetX: block.offsetX,
-      gapBefore: block.gapBefore ?? 1
-    }
+  const attrs: Record<string, any> = {
+    src: block.src ?? '',
+    bbox: block.bbox ?? null,
+    unresolved: !!block.unresolved,
+    width: block.width,
+    align: block.align,
+    gapBefore: block.gapBefore ?? 1
   }
+  if (block.offsetX !== undefined) attrs.offsetX = block.offsetX
+  if (block.sameRow) attrs.sameRow = true
+  return { type: 'figure', attrs }
 }
 
 /**
@@ -185,15 +187,74 @@ export function blocksToText(blocks: RichBlock[]): string {
     .join('\n')
 }
 
-/** 图片块能否按行上移/下移：只有与文字块相邻时才有行可挪 */
+/** 图片块能否按行上移/下移：相邻是文字块或图片块都可以挪 */
 export function canMoveFigure(blocks: RichBlock[], index: number, direction: -1 | 1): boolean {
   const neighbor = blocks[index + direction]
-  return !!neighbor && neighbor.type === 'text'
+  return !!neighbor && (neighbor.type === 'text' || neighbor.type === 'image')
+}
+
+function imageWidth(block: RichImageBlock): number {
+  const value = Number(block.width)
+  return Number.isFinite(value) ? Math.max(0.1, Math.min(1, value)) : 1
+}
+
+/** 逐行累加图片宽度，确认每一行都放得下（sameRow 标记的图片与上一张同行） */
+export function fitsInRows(blocks: RichBlock[]): boolean {
+  let total = 0
+  for (let index = 0; index < blocks.length; index += 1) {
+    const block = blocks[index]
+    if (block.type !== 'image') {
+      total = 0
+      continue
+    }
+    const prev = blocks[index - 1]
+    total = prev && prev.type === 'image' && block.sameRow ? total + imageWidth(block) : imageWidth(block)
+    if (total > 1.001) return false
+  }
+  return true
+}
+
+/**
+ * 相邻两张图片之间的移动：
+ * - 两张能放进同一行且还没并排：先并排（同层）；
+ * - 已经并排再按一次：拆开并交换上下位置；
+ * - 放不下：直接交换上下位置。
+ */
+function moveBesideFigure(blocks: RichBlock[], index: number, direction: -1 | 1): RichBlock[] | null {
+  const neighborIndex = index + direction
+  const figure = blocks[index]
+  const neighbor = blocks[neighborIndex]
+  if (figure.type !== 'image' || neighbor.type !== 'image') return null
+
+  const joined = direction === -1 ? !!figure.sameRow : !!neighbor.sameRow
+  if (!joined) {
+    const candidate = blocks.map((block, position) => {
+      if (position === neighborIndex) return { ...neighbor, sameRow: direction === 1 }
+      if (position === index) return { ...figure, sameRow: direction === -1 }
+      return block
+    })
+    if (fitsInRows(candidate)) return candidate
+  }
+
+  const swapped = blocks.slice()
+  swapped[index] = { ...neighbor, sameRow: false }
+  swapped[neighborIndex] = { ...figure, sameRow: false }
+  return swapped
+}
+
+/** 去掉失效的同行标记：上一块不是图片时 sameRow 不再成立 */
+export function clearDanglingSameRow<T extends RichBlock>(blocks: T[]): T[] {
+  return blocks.map((block, index) => {
+    if (block.type !== 'image' || !block.sameRow) return block
+    const prev = blocks[index - 1]
+    return (prev && prev.type === 'image' ? block : { ...block, sameRow: false }) as T
+  })
 }
 
 /**
  * 把图片块挪到相邻文字块的上一行/下一行之间：
  * 上移 = 跨过上方文字块的最后一行；下移 = 跨过下方文字块的第一行。
+ * 相邻是另一张图片时走 moveBesideFigure。
  * 挪不动时返回 null。
  */
 export function moveFigureBlock(blocks: RichBlock[], index: number, direction: -1 | 1): RichBlock[] | null {
@@ -201,7 +262,8 @@ export function moveFigureBlock(blocks: RichBlock[], index: number, direction: -
   if (!figure || figure.type !== 'image') return null
   const neighborIndex = index + direction
   const neighbor = blocks[neighborIndex]
-  if (!neighbor || neighbor.type !== 'text') return null
+  if (!neighbor) return null
+  if (neighbor.type === 'image') return moveBesideFigure(blocks, index, direction)
 
   const lines = neighbor.text.replace(/\r\n/g, '\n').split('\n')
   if (!lines.length) return null

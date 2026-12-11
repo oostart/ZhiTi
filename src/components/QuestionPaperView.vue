@@ -6,7 +6,7 @@ import AppModal from './AppModal.vue'
 import PaperSourceViewer from './PaperSourceViewer.vue'
 import { compressImage } from '../utils/image'
 import { hasContentDoc } from '../utils/layout'
-import { blocksToDoc, blocksToText, docToBlocks, moveFigureBlock } from '../utils/contentDoc'
+import { blocksToDoc, blocksToText, clearDanglingSameRow, docToBlocks, moveFigureBlock } from '../utils/contentDoc'
 import { renderMathText } from '../utils/mathText'
 import { normalizeNumberedList } from '../utils/text'
 import { toast } from '../composables/toast'
@@ -110,7 +110,7 @@ function updateQuestionBlock(index: number, patch: Partial<RichImageBlock>) {
 }
 
 function removeQuestionBlock(index: number) {
-  emitQuestionBlocks(questionBlocks.value.filter((_, position) => position !== index))
+  emitQuestionBlocks(clearDanglingSameRow(questionBlocks.value.filter((_, position) => position !== index)))
 }
 
 /** 把图形挪到相邻两行之间（上移一行 / 下移一行） */
@@ -144,7 +144,7 @@ function moveAnswerBlock(index: number, direction: -1 | 1) {
 function removeAnswerBlock(index: number) {
   emit(
     'update:answer-blocks',
-    props.answerBlocks.filter((_, position) => position !== index)
+    clearDanglingSameRow(props.answerBlocks.filter((_, position) => position !== index))
   )
 }
 

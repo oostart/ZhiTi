@@ -51,6 +51,58 @@ const figureEntries = computed(() =>
     .filter((entry): entry is { block: RichImageBlock; index: number } => entry.block.type === 'image')
 )
 
+interface FigureEntry {
+  block: RichImageBlock
+  index: number
+}
+
+interface Segment {
+  key: string
+  /** 文字行内容；图片行时为 null */
+  text: string | null
+  figures: FigureEntry[]
+}
+
+function widthOf(block: RichImageBlock): number {
+  const value = Number(block.width)
+  return Number.isFinite(value) ? Math.max(0.1, Math.min(1, value)) : 1
+}
+
+/** 按「文字行 / 图片行」分组：标了 sameRow 且宽度放得下的图片与上一张图片排在同一行 */
+const segments = computed<Segment[]>(() => {
+  const out: Segment[] = []
+  props.blocks.forEach((block, index) => {
+    if (block.type === 'text') {
+      if (block.text) out.push({ key: `t${index}`, text: block.text, figures: [] })
+      return
+    }
+    const prevBlock = index > 0 ? props.blocks[index - 1] : null
+    const prev = out[out.length - 1]
+    const joinsPrev = !!prevBlock && prevBlock.type === 'image' && block.sameRow === true
+    if (joinsPrev && prev && prev.text === null) {
+      const total = prev.figures.reduce((sum, entry) => sum + widthOf(entry.block), 0) + widthOf(block)
+      if (total <= 1.001) {
+        prev.figures.push({ block, index })
+        return
+      }
+    }
+    out.push({ key: `f${index}`, text: null, figures: [{ block, index }] })
+  })
+  return out
+})
+
+/** 编辑态的附图列表：同样保留同行分组 */
+const figureGroups = computed(() => segments.value.filter((segment) => segment.figures.length > 0))
+
+/** 同行图片之间的间距（px），与 .rich-figure.is-row 的 gap 保持一致 */
+const ROW_GAP = 8
+
+/** 同行时每张图各自摊掉一份间距，宽度之和才不会超出容器被 flex 压缩 */
+function rowStyle(count: number): Record<string, string> {
+  if (count <= 1) return {}
+  return { '--row-gap-share': `${((ROW_GAP * (count - 1)) / count).toFixed(2)}px` }
+}
+
 /** 原文照排：题号、小问标号按识别结果原样显示，不统一成「（n）」 */
 function blockHtml(text: string): string {
   return renderMathText(text)
@@ -104,28 +156,37 @@ watch(
         @click="startEditing"
       >
         <div v-if="props.blocks.length" class="rich-blocks">
-          <template v-for="(block, index) in props.blocks" :key="index">
-            <div v-if="block.type === 'text' && block.text" class="rich-text" v-html="blockHtml(block.text)" />
-            <div v-else-if="block.type === 'image'" class="rich-figure" @click.stop>
+          <template v-for="segment in segments" :key="segment.key">
+            <div v-if="segment.text !== null" class="rich-text" v-html="blockHtml(segment.text)" />
+            <div
+              v-else
+              class="rich-figure"
+              :class="{ 'is-row': segment.figures.length > 1 }"
+              :style="rowStyle(segment.figures.length)"
+              @click.stop
+            >
               <FigureBlock
-                :src="block.src || ''"
+                v-for="entry in segment.figures"
+                :key="entry.index"
+                :src="entry.block.src || ''"
                 :source-image="props.sourceImage"
-                :bbox="block.bbox ?? null"
-                :width="block.width"
-                :align="block.align"
-                :offset-x="block.offsetX"
-                :gap-before="block.gapBefore ?? 0"
+                :bbox="entry.block.bbox ?? null"
+                :width="entry.block.width"
+                :align="entry.block.align"
+                :offset-x="entry.block.offsetX"
+                :gap-before="entry.block.gapBefore ?? 0"
+                :in-row="segment.figures.length > 1"
                 :editable="props.editable"
-                :unresolved="!!block.unresolved"
+                :unresolved="!!entry.block.unresolved"
                 :label="props.figureLabel"
                 :crop-to-data-url="props.cropToDataUrl"
-                :can-move-up="canMoveFigure(props.blocks, index, -1)"
-                :can-move-down="canMoveFigure(props.blocks, index, 1)"
-                @update:width="(value) => emit('update:block', index, { width: value })"
-                @update:offset-x="(value) => emit('update:block', index, { offsetX: value })"
-                @crop="(payload) => onCrop(index, payload)"
-                @move="(direction) => emit('move:block', index, direction)"
-                @remove="emit('remove:block', index)"
+                :can-move-up="canMoveFigure(props.blocks, entry.index, -1)"
+                :can-move-down="canMoveFigure(props.blocks, entry.index, 1)"
+                @update:width="(value) => emit('update:block', entry.index, { width: value })"
+                @update:offset-x="(value) => emit('update:block', entry.index, { offsetX: value })"
+                @crop="(payload) => onCrop(entry.index, payload)"
+                @move="(direction) => emit('move:block', entry.index, direction)"
+                @remove="emit('remove:block', entry.index)"
               />
             </div>
           </template>
@@ -148,15 +209,19 @@ watch(
         @input="onInput"
         @blur="editing = false"
       />
-      <div v-if="figureEntries.length" class="rich-blocks rich-blocks--editing">
+      <div v-if="figureGroups.length" class="rich-blocks rich-blocks--editing">
         <div class="rich-caption">{{ props.figureCaption }}</div>
         <div
-          v-for="entry in figureEntries"
-          :key="'figure' + entry.index"
+          v-for="group in figureGroups"
+          :key="'figure' + group.key"
           class="rich-figure"
+          :class="{ 'is-row': group.figures.length > 1 }"
+          :style="rowStyle(group.figures.length)"
           @mousedown.prevent
         >
           <FigureBlock
+            v-for="entry in group.figures"
+            :key="entry.index"
             :src="entry.block.src || ''"
             :source-image="props.sourceImage"
             :bbox="entry.block.bbox ?? null"
@@ -164,6 +229,7 @@ watch(
             :align="entry.block.align"
             :offset-x="entry.block.offsetX"
             :gap-before="entry.block.gapBefore ?? 0"
+            :in-row="group.figures.length > 1"
             :editable="props.editable"
             :unresolved="!!entry.block.unresolved"
             :label="props.figureLabel"
@@ -227,6 +293,17 @@ watch(
 .rich-figure {
   width: 100%;
   margin: 4px 0;
+}
+/* 同一行的图片并排显示 */
+.rich-figure.is-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+/* 同行时保持各自的宽度比例，不被 flex 压缩 */
+.rich-figure.is-row :deep(.figure-block) {
+  flex: 0 0 auto;
+  min-width: 0;
 }
 .rich-caption {
   margin-bottom: 2px;

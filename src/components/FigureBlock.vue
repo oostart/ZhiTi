@@ -26,6 +26,8 @@ const props = withDefaults(
     /** 能否在正文里向上/向下挪一行 */
     canMoveUp?: boolean
     canMoveDown?: boolean
+    /** 与别的图片排在同一行：横向位置交给行内排布，不再用左右外边距 */
+    inRow?: boolean
   }>(),
   {
     src: '',
@@ -40,7 +42,8 @@ const props = withDefaults(
     label: '图形',
     cropToDataUrl: false,
     canMoveUp: false,
-    canMoveDown: false
+    canMoveDown: false,
+    inRow: false
   }
 )
 
@@ -90,11 +93,14 @@ const offset = computed(() => {
 const barSide = computed(() => (offset.value < 0.34 ? 'left' : offset.value > 0.66 ? 'right' : 'center'))
 
 const figureStyle = computed(() => ({
-  width: `${safeWidth.value * 100}%`,
+  // 同行排布时由父级 flex 负责横向排布；扣掉自己该摊的间距份额，保证总宽不超出容器、不会被 flex 压缩
+  width: props.inRow
+    ? `calc(${safeWidth.value * 100}% - var(--row-gap-share, 0px))`
+    : `${safeWidth.value * 100}%`,
   marginTop: `${safeGap.value * 0.9}em`,
   marginBottom: '0',
-  // 左间距按「两侧空余宽度」的比例换算，百分比相对的是容器宽度
-  marginLeft: `${offset.value * (1 - safeWidth.value) * 100}%`,
+  // 左间距按「两侧空余宽度」的比例换算，百分比相对的是容器宽度；同行排布时交给 flex
+  marginLeft: props.inRow ? '0' : `${offset.value * (1 - safeWidth.value) * 100}%`,
   marginRight: '0'
 }))
 
@@ -152,7 +158,7 @@ const dragging = ref(false)
 let drag: { startX: number; startOffset: number; freeWidth: number } | null = null
 
 function startDrag(event: PointerEvent) {
-  if (!props.editable || event.button !== 0 || !hasImage.value) return
+  if (!props.editable || props.inRow || event.button !== 0 || !hasImage.value) return
   const free = containerWidth() * (1 - safeWidth.value)
   if (free <= 1) return
   drag = { startX: event.clientX, startOffset: offset.value, freeWidth: free }
