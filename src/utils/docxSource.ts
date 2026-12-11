@@ -23,80 +23,14 @@ export interface RenderedDocx {
   dispose(): void
 }
 
-/** docx-preview 只按分页符切页，内容超过页高时不会自动分页，这里按内容区高度重新分页 */
-function paginate(host: HTMLElement): DocxPage[] {
+/** 直接采用 docx-preview 自己的分页结果：页面大小与排版按原文档保留，不再按高度二次切分 */
+function collectPages(host: HTMLElement): DocxPage[] {
   const wrapper = host.querySelector<HTMLElement>('.docx-wrapper')
   if (!wrapper) return []
-  const origins = Array.from(wrapper.querySelectorAll<HTMLElement>(':scope > section.docx'))
-  const result: DocxPage[] = []
-
-  for (const origin of origins) {
-    const sections: HTMLElement[] = []
-    const before: Node[] = []
-    const after: Node[] = []
-    let seenArticle = false
-    Array.from(origin.childNodes).forEach((node) => {
-      if (node.nodeType !== Node.ELEMENT_NODE) return
-      if ((node as HTMLElement).tagName === 'ARTICLE') seenArticle = true
-      else (seenArticle ? after : before).push(node)
-    })
-
-    const createPage = (): { section: HTMLElement; article: HTMLElement; usable: number; used: number } => {
-      const computed = getComputedStyle(origin)
-      const section = document.createElement('section')
-      section.className = origin.className
-      const styleAttr = origin.getAttribute('style')
-      if (styleAttr) section.setAttribute('style', styleAttr)
-      before.forEach((node) => section.appendChild(node.cloneNode(true)))
-
-      const article = document.createElement('article')
-      const originArticle = origin.querySelector<HTMLElement>(':scope > article')
-      if (originArticle?.getAttribute('style')) {
-        article.setAttribute('style', originArticle.getAttribute('style')!)
-      }
-      section.appendChild(article)
-      after.forEach((node) => section.appendChild(node.cloneNode(true)))
-      wrapper.appendChild(section)
-      sections.push(section)
-
-      const boxHeight = parseFloat(computed.minHeight) || origin.getBoundingClientRect().height
-      const usable = boxHeight - (parseFloat(computed.paddingTop) || 0) - (parseFloat(computed.paddingBottom) || 0)
-      return { section, article, usable: Math.max(120, usable), used: 0 }
-    }
-
-    let page = createPage()
-    const articles = Array.from(origin.children).filter((child): child is HTMLElement => child.tagName === 'ARTICLE')
-    for (const originArticle of articles) {
-      for (const node of Array.from(originArticle.childNodes)) {
-        if (node.nodeType === Node.TEXT_NODE && !node.textContent?.trim()) {
-          page.article.appendChild(node)
-          continue
-        }
-        let height = 0
-        if (node.nodeType === Node.ELEMENT_NODE) {
-          const element = node as HTMLElement
-          const style = getComputedStyle(element)
-          height =
-            element.getBoundingClientRect().height +
-            (parseFloat(style.marginTop) || 0) +
-            (parseFloat(style.marginBottom) || 0)
-        }
-        if (page.used > 0 && page.used + height > page.usable + 1) {
-          page = createPage()
-        }
-        page.article.appendChild(node)
-        page.used += height
-      }
-    }
-
-    for (const section of sections) {
-      const rect = section.getBoundingClientRect()
-      result.push({ element: section, width: rect.width, height: rect.height })
-    }
-    origin.remove()
-  }
-
-  return result
+  return Array.from(wrapper.querySelectorAll<HTMLElement>(':scope > section.docx')).map((section) => {
+    const rect = section.getBoundingClientRect()
+    return { element: section, width: rect.width, height: rect.height }
+  })
 }
 
 /** 等待页面内图片解码完成，避免光栅化时缺图 */
@@ -131,7 +65,7 @@ function describeDocxError(error: unknown): Error {
 export async function renderDocxSource(bytes: ArrayBuffer): Promise<RenderedDocx> {
   const host = document.createElement('div')
   host.className = 'docx-source-host'
-  host.style.cssText = 'position:fixed;left:-20000px;top:0;width:900px;opacity:0;pointer-events:none;z-index:-1;'
+  host.style.cssText = 'position:fixed;left:-20000px;top:0;width:2400px;opacity:0;pointer-events:none;z-index:-1;'
   document.body.appendChild(host)
   try {
     const { renderAsync } = await import('docx-preview')
@@ -150,7 +84,7 @@ export async function renderDocxSource(bytes: ArrayBuffer): Promise<RenderedDocx
     throw describeDocxError(error)
   }
 
-  const pages = paginate(host)
+  const pages = collectPages(host)
   if (!pages.length) {
     host.remove()
     throw new Error('这个 Word 文件没有可显示的内容')

@@ -6,10 +6,13 @@ import {
   disposeDocument,
   extractTextFromRegions,
   getPaperDocument,
+  openPdfBytes,
   readPdfFile,
   renderPageToCanvas
 } from './pdf'
 import { renderDocxSource, type RenderedDocx } from './docxSource'
+import { convertDocxToPdf } from './docxConvert'
+import { isImageFile, isImagePack, packImages, renderImageSource, type RenderedImages } from './imageSource'
 
 export interface PaperSource {
   kind: PaperSourceType
@@ -49,7 +52,18 @@ function wrapDocx(rendered: RenderedDocx): PaperSource {
   }
 }
 
+function wrapImages(rendered: RenderedImages): PaperSource {
+  return {
+    kind: 'image',
+    pageCount: rendered.pageCount,
+    renderPage: (pageNo, targetWidth) => rendered.renderPage(pageNo, targetWidth),
+    extractText: (regions) => rendered.extractText(regions),
+    dispose: async () => rendered.dispose()
+  }
+}
+
 function detectKind(bytes: ArrayBuffer, name?: string): PaperSourceType {
+  if (isImagePack(bytes)) return 'image'
   const head = new Uint8Array(bytes.slice(0, 4))
   if (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) return 'pdf'
   if (head[0] === 0x50 && head[1] === 0x4b) return 'docx'
@@ -63,10 +77,34 @@ export function isDocxFile(file: File): boolean {
   )
 }
 
+export function isPdfFile(file: File): boolean {
+  return /\.pdf$/i.test(file.name) || file.type === 'application/pdf'
+}
+
+export { isImageFile }
+
 /** 打开待导入的 PDF / Word 文件，完成页面解析并给出页数 */
 export async function openDocumentFile(file: File): Promise<OpenedDocument> {
   if (isDocxFile(file)) {
     const bytes = await file.arrayBuffer()
+    // 优先转成 PDF：页面大小与排版完全按原文档保留，且后续加载不必再渲染 docx
+    const converted = await convertDocxToPdf(bytes)
+    if (converted) {
+      try {
+        const opened = await openPdfBytes(converted)
+        return {
+          kind: 'pdf',
+          pageCount: opened.pageCount,
+          bytes: converted,
+          cache: (paperId) => {
+            cacheDocument(paperId, opened.doc)
+            sources.set(paperId, Promise.resolve(wrapPdf(paperId, opened.doc)))
+          }
+        }
+      } catch {
+        /* 转换结果不可用时退回 docx-preview */
+      }
+    }
     const rendered = await renderDocxSource(bytes)
     return {
       kind: 'docx',
@@ -87,13 +125,40 @@ export async function openDocumentFile(file: File): Promise<OpenedDocument> {
   }
 }
 
+/** 多张图片按选择顺序组成一份试卷，一页一张，不做任何预处理 */
+export async function openImageFiles(files: File[]): Promise<OpenedDocument> {
+  const entries = await Promise.all(
+    files.map(async (file) => ({ name: file.name, mime: file.type, bytes: await file.arrayBuffer() }))
+  )
+  const bytes = packImages(entries)
+  const rendered = renderImageSource(bytes)
+  return {
+    kind: 'image',
+    pageCount: rendered.pageCount,
+    bytes,
+    cache: (paperId) => sources.set(paperId, Promise.resolve(wrapImages(rendered)))
+  }
+}
+
 export async function getPaperSource(paperId: number): Promise<PaperSource> {
   const cached = sources.get(paperId)
   if (cached) return cached
   const promise = (async () => {
     const stored = await repository.readSource(paperId)
     if (!stored) throw new Error('找不到原始试卷文件，请重新导入该试卷')
-    if (detectKind(stored) === 'docx') {
+    const kind = detectKind(stored)
+    if (kind === 'image') return wrapImages(renderImageSource(stored))
+    if (kind === 'docx') {
+      const converted = await convertDocxToPdf(stored)
+      if (converted) {
+        try {
+          const opened = await openPdfBytes(converted)
+          cacheDocument(paperId, opened.doc)
+          return wrapPdf(paperId, opened.doc)
+        } catch {
+          /* 转换结果不可用时退回 docx-preview */
+        }
+      }
       return wrapDocx(await renderDocxSource(stored))
     }
     return wrapPdf(paperId, await getPaperDocument(paperId))

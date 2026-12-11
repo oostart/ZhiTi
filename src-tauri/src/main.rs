@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod db;
+mod docx_convert;
 mod media;
 mod migrate;
 mod paths;
@@ -52,6 +53,7 @@ fn main() {
             source_files::source_save,
             source_files::source_read,
             source_files::source_remove,
+            docx_convert::docx_to_pdf,
             secrets::secret_ai_key_get,
             secrets::secret_ai_key_set,
             secrets::secret_ai_key_delete

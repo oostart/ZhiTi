@@ -29,6 +29,7 @@ zhiti.db
 zhiti.db-wal
 zhiti.db-shm
 migration-report.json
+tests
 
 # 系统文件
 .DS_Store

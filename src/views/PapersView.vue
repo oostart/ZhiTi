@@ -169,7 +169,7 @@ onMounted(() => {
           {{
             state.papers.length
               ? '换个关键词试试，或清空搜索条件。'
-              : '导入一份 PDF 或 Word 试卷，系统会解析每一页并生成高清预览，接着用框选把题目切进题库。'
+              : '导入一份 PDF、Word 或图片试卷，系统会解析每一页并生成高清预览，接着用框选把题目切进题库。'
           }}
         </div>
         <div style="display: flex; gap: 8px; margin-top: 6px">
@@ -184,8 +184,15 @@ onMounted(() => {
         <article v-for="paper in papers" :key="paper.id" class="paper-card">
           <div class="paper-body">
             <div class="paper-title-row">
-              <span class="paper-type" :class="paper.source_type === 'docx' ? 'is-word' : 'is-pdf'">
-                {{ paper.source_type === 'docx' ? 'Word' : 'PDF' }}
+              <span
+                class="paper-type"
+                :class="{
+                  'is-word': paper.source_type === 'docx',
+                  'is-image': paper.source_type === 'image',
+                  'is-pdf': paper.source_type !== 'docx' && paper.source_type !== 'image'
+                }"
+              >
+                {{ paper.source_type === 'docx' ? 'Word' : paper.source_type === 'image' ? '图片' : 'PDF' }}
               </span>
               <div class="paper-title" :title="paper.title">{{ paper.title }}</div>
             </div>
@@ -361,6 +368,11 @@ onMounted(() => {
   border-color: #c3d4f5;
   background: #eff4ff;
   color: #1d4ed8;
+}
+.paper-type.is-image {
+  border-color: #b7e2cf;
+  background: #eafaf2;
+  color: #047857;
 }
 .paper-title {
   min-width: 0;

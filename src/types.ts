@@ -1,7 +1,7 @@
 import type { AiSettings } from './ai/types'
 
 /** 试卷原始文件的载体类型；旧数据缺省视为 pdf */
-export type PaperSourceType = 'pdf' | 'docx'
+export type PaperSourceType = 'pdf' | 'docx' | 'image'
 
 export interface Paper {
   id: number
