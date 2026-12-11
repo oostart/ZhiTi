@@ -260,6 +260,19 @@ onMounted(() =>
             <span v-if="props.dirty" class="badge badge-amber">未保存</span>
           </div>
           <div class="paper-actions">
+            <label class="paper-attr">
+              <span>题型</span>
+              <select class="select" :value="props.questionType" @change="onQuestionTypeChange">
+                <option v-for="type in QUESTION_TYPES" :key="type" :value="type">{{ type }}</option>
+              </select>
+            </label>
+            <label class="paper-attr">
+              <span>难度</span>
+              <select class="select" :value="props.difficulty" @change="onDifficultyChange">
+                <option v-for="(label, level) in DIFFICULTY_LABELS" :key="level" :value="level">{{ label }}</option>
+              </select>
+            </label>
+            <span class="paper-actions-divider" />
             <button
               class="btn btn-ghost btn-sm"
               :disabled="!props.image && !props.answerImage"
@@ -276,29 +289,14 @@ onMounted(() =>
             <button class="btn btn-primary btn-sm" :disabled="!props.dirty" @click="emit('save')">
               <Save :size="14" /> 保存
             </button>
+            <button class="btn btn-ghost btn-icon paper-delete" title="删除题目" @click="emit('delete')">
+              <Trash2 :size="15" />
+            </button>
             <button class="btn btn-ghost btn-icon" title="关闭" @click="emit('close')">
               <X :size="16" />
             </button>
           </div>
         </header>
-
-        <div class="paper-attrs">
-          <label class="paper-attr">
-            <span>题型</span>
-            <select class="select" :value="props.questionType" @change="onQuestionTypeChange">
-              <option v-for="type in QUESTION_TYPES" :key="type" :value="type">{{ type }}</option>
-            </select>
-          </label>
-          <label class="paper-attr">
-            <span>难度</span>
-            <select class="select" :value="props.difficulty" @change="onDifficultyChange">
-              <option v-for="(label, level) in DIFFICULTY_LABELS" :key="level" :value="level">{{ label }}</option>
-            </select>
-          </label>
-          <button class="btn btn-danger btn-sm" style="margin-left: auto" @click="emit('delete')">
-            <Trash2 :size="13" /> 删除题目
-          </button>
-        </div>
 
         <div class="paper-body">
           <div class="paper-stage">
@@ -532,15 +530,20 @@ onMounted(() =>
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: none;
 }
-.paper-attrs {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
-  background: #fbfcfe;
+.paper-actions-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--border);
+}
+.paper-delete {
+  color: var(--zt-state-error);
+}
+.paper-delete:hover {
+  background: var(--zt-state-error-tertiary);
+  color: var(--zt-state-error);
 }
 .paper-attr {
   display: flex;
