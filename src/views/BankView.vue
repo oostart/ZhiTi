@@ -248,19 +248,35 @@ const hasFilters = computed(
     )
 )
 const filterOpen = ref(false)
-/** 面板内已展开的下拉：下一次点击只把它收起，避免点在框内空白处时又弹出新的下拉 */
+/** 面板内当前展开的下拉；用于「点空白只收起、不误开新下拉」的判定 */
 let openedFilterSelect: HTMLSelectElement | null = null
 
-function onFilterGridDown(event: MouseEvent) {
-  const target = event.target
+function onFilterPopoverDown(event: MouseEvent) {
+  const target = event.target as HTMLElement | null
+  if (!target) return
+  // 底部操作按钮（重置全部 / 完成）照常响应
+  if (target.closest('.filter-actions')) return
+
   const select = target instanceof HTMLSelectElement ? target : null
-  if (openedFilterSelect) {
-    // 已有下拉展开：本次点击只负责收起它，不再打开新的下拉
-    if (select) event.preventDefault()
+  if (!select) {
+    // 面板内空白处/字段文字：有已展开的下拉就收起，没有则无反应
+    event.preventDefault()
     openedFilterSelect = null
     return
   }
-  if (select) openedFilterSelect = select
+  if (openedFilterSelect && openedFilterSelect !== select) {
+    // 已有别的下拉展开：本次点击只收起旧的，不展开新的
+    event.preventDefault()
+    openedFilterSelect = null
+    return
+  }
+  if (openedFilterSelect === select) {
+    // 点回同一个框：交给浏览器收起
+    openedFilterSelect = null
+    return
+  }
+  // 只有点在框内才会走到这里：展开并记录
+  openedFilterSelect = select
 }
 
 function closeFilterSelect() {
@@ -936,8 +952,14 @@ onBeforeUnmount(() => {
             </button>
 
             <div v-if="filterOpen" class="filter-backdrop" @click="filterOpen = false" />
-            <div v-if="filterOpen" class="filter-popover">
-              <div class="filter-grid" @mousedown="onFilterGridDown" @change="closeFilterSelect" @focusout="closeFilterSelect">
+            <div
+              v-if="filterOpen"
+              class="filter-popover"
+              @mousedown="onFilterPopoverDown"
+              @change="closeFilterSelect"
+              @focusout="closeFilterSelect"
+            >
+              <div class="filter-grid">
                 <label class="filter-field">
                   <span>学科</span>
                   <select v-model="filterSubject" class="select">
