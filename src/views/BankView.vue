@@ -1183,7 +1183,7 @@ onBeforeUnmount(() => {
       <template #description>当前的结构化内容会被新的识别结果覆盖，原图与答案不受影响。</template>
       <template #actions>
         <button class="btn" @click="pendingLayout = false">取消</button>
-        <button class="btn btn-primary" @click="runLayout"><Sparkles :size="14" /> 重新识别</button>
+        <button class="btn btn-primary" @click="runLayout">重新识别</button>
       </template>
     </AppModal>
 

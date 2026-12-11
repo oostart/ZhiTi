@@ -3,13 +3,25 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { GripHorizontal, X } from 'lucide-vue-next'
 import { isTopOverlay, popOverlay, pushOverlay } from '../utils/dom'
 
-const props = defineProps<{ image: string; answerImage: string }>()
+const props = defineProps<{
+  image: string
+  answerImage: string
+  /** 只打开其中一个面板；不传则两个都开 */
+  initial?: 'source' | 'answer'
+}>()
 const emit = defineEmits<{ close: [] }>()
 
 type PanelKey = 'source' | 'answer'
 
+function initialOpen(): Record<PanelKey, boolean> {
+  return {
+    source: props.initial !== 'answer' && !!props.image,
+    answer: props.initial !== 'source' && !!props.answerImage
+  }
+}
+
 const token = Symbol('paper-source-viewer')
-const open = ref<Record<PanelKey, boolean>>({ source: !!props.image, answer: !!props.answerImage })
+const open = ref<Record<PanelKey, boolean>>(initialOpen())
 const offsets = ref<Record<PanelKey, { x: number; y: number }>>({ source: { x: 0, y: 0 }, answer: { x: 0, y: 0 } })
 
 const panels = computed(() =>
@@ -58,8 +70,8 @@ function onKeydown(event: KeyboardEvent) {
 
 watch(
   () => [props.image, props.answerImage] as const,
-  ([image, answerImage]) => {
-    open.value = { source: !!image, answer: !!answerImage }
+  () => {
+    open.value = initialOpen()
   }
 )
 
@@ -93,6 +105,9 @@ onBeforeUnmount(() => {
           >
             <GripHorizontal :size="14" />
             <span>{{ panel.title }}</span>
+            <span v-if="panel.key === 'answer'" class="source-card-tools" @pointerdown.stop>
+              <slot name="answer-actions" />
+            </span>
             <button
               type="button"
               class="source-card-close"
@@ -164,6 +179,11 @@ onBeforeUnmount(() => {
 }
 .source-card-head:active {
   cursor: grabbing;
+}
+.source-card-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .source-card-close {
   margin-left: auto;

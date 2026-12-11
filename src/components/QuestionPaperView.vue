@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Brain, Eye, ImagePlus, Loader2, Save, Sparkles, Tag, X } from 'lucide-vue-next'
+import { Brain, Eye, ImagePlus, Loader2, RotateCcw, Save, Sparkles, Tag, X } from 'lucide-vue-next'
 import RichContent from './RichContent.vue'
 import AppModal from './AppModal.vue'
 import PaperSourceViewer from './PaperSourceViewer.vue'
@@ -65,6 +65,8 @@ function onDifficultyChange(event: Event) {
 }
 
 const sourceOpen = ref(false)
+/** 打开原图浮层时只展示哪个面板；导入/粘贴答案图后只弹「答案原图」 */
+const viewerFocus = ref<'source' | 'answer' | undefined>(undefined)
 const knowledgeInput = ref('')
 const answerFileInput = ref<HTMLInputElement | null>(null)
 const analysisBox = ref<HTMLTextAreaElement | null>(null)
@@ -144,7 +146,7 @@ function readAsDataUrl(file: Blob): Promise<string> {
   })
 }
 
-/** 只把图片放进答案框供预览，不自动识别；识别由「AI 识别答案」触发 */
+/** 只把图片放进答案框供预览，不自动识别；识别由答案原图浮层里的「识图填答案」触发 */
 async function useAnswerImage(file: Blob) {
   if (!file.type.startsWith('image/')) {
     toast('请选择图片文件', 'warning')
@@ -159,14 +161,23 @@ async function useAnswerImage(file: Blob) {
   }
 }
 
-/** 答案图只在「查看原图」里展示，这里提示查看方式 */
+function openSourceViewer(focus?: 'source' | 'answer'): void {
+  viewerFocus.value = focus
+  sourceOpen.value = true
+}
+
+/** 答案图放好后直接弹出「答案原图」，识别入口就在浮层上 */
+function showAnswerViewer(): void {
+  openSourceViewer('answer')
+}
+
 function applyAnswerImage(dataUrl: string) {
   if (props.answer.trim() || props.answerBlocks.length) {
     pendingImage.value = dataUrl
     return
   }
   emit('update:answer-image', dataUrl)
-  toast('已放入答案原图，点「AI 识别答案」可转为文字，点「查看原图」可对照', 'info', 3600)
+  showAnswerViewer()
 }
 
 function confirmReplaceWithImage() {
@@ -175,18 +186,13 @@ function confirmReplaceWithImage() {
   if (!dataUrl) return
   emit('update:answer-image', dataUrl)
   emit('update:answer', '')
-  toast('已用图片替换答案文字，可点「AI 识别答案」转回文字，点「查看原图」查看答案原图', 'info', 3600)
-}
-
-function removeAnswerImage() {
-  if (props.answerRecognizing) return
-  emit('update:answer-image', '')
+  showAnswerViewer()
 }
 
 function recognizeAnswer() {
   if (props.answerRecognizing) return
   if (!props.answerImage) {
-    toast('请先粘贴或导入答案图片，再点「AI 识别答案」', 'warning', 3600)
+    toast('请先粘贴或导入答案图片，再点「识图填答案」', 'warning', 3600)
     return
   }
   emit('recognize-answer', props.answerImage)
@@ -276,14 +282,18 @@ onMounted(() =>
               class="btn btn-ghost btn-icon"
               :disabled="!props.image && !props.answerImage"
               title="查看原图裁剪与答案原图"
-              @click="sourceOpen = true"
+              @click="openSourceViewer()"
             >
               <Eye :size="16" />
             </button>
-            <button class="btn btn-ghost btn-sm" :disabled="props.recognizing" @click="emit('relayout')">
-              <Loader2 v-if="props.recognizing" :size="14" class="spin" />
-              <Sparkles v-else :size="14" />
-              {{ hasContent ? '重新识别' : 'AI识别' }}
+            <button
+              class="btn btn-ghost btn-icon"
+              :disabled="props.recognizing"
+              :title="hasContent ? '重新识别' : 'AI识别'"
+              @click="emit('relayout')"
+            >
+              <Loader2 v-if="props.recognizing" :size="16" class="spin" />
+              <RotateCcw v-else :size="16" />
             </button>
             <button class="btn btn-primary btn-sm" :disabled="!props.dirty" @click="emit('save')">
               <Save :size="14" /> 保存
@@ -339,24 +349,6 @@ onMounted(() =>
                       @click="answerFileInput?.click()"
                     >
                       <ImagePlus :size="12" /> {{ props.answerImage ? '替换图片' : '导入图片' }}
-                    </button>
-                    <button
-                      type="button"
-                      class="paper-ai-btn"
-                      :disabled="props.answerRecognizing"
-                      @click="recognizeAnswer"
-                    >
-                      <Loader2 v-if="props.answerRecognizing" :size="12" class="spin" />
-                      <Sparkles v-else :size="12" /> AI 识别答案
-                    </button>
-                    <button
-                      v-if="props.answerImage"
-                      type="button"
-                      class="paper-link-btn"
-                      :disabled="props.answerRecognizing"
-                      @click="removeAnswerImage"
-                    >
-                      移除图片
                     </button>
                     <input
                       ref="answerFileInput"
@@ -458,8 +450,16 @@ onMounted(() =>
           v-if="sourceOpen"
           :image="props.image"
           :answer-image="props.answerImage"
+          :initial="viewerFocus"
           @close="sourceOpen = false"
-        />
+        >
+          <template #answer-actions>
+            <button class="btn btn-primary btn-sm" :disabled="props.answerRecognizing" @click="recognizeAnswer">
+              <Loader2 v-if="props.answerRecognizing" :size="13" class="spin" />
+              识图填答案
+            </button>
+          </template>
+        </PaperSourceViewer>
 
         <AppModal
           v-if="pendingImage"
@@ -468,7 +468,7 @@ onMounted(() =>
           :z-index="1060"
           @close="pendingImage = ''"
         >
-          <template #description>参考答案文字将被该图片替换，可点「AI 识别答案」转回文字。</template>
+          <template #description>参考答案文字将被该图片替换，可在答案原图里点「识图填答案」转回文字。</template>
           <div class="paper-answer-preview">
             <img :src="pendingImage" alt="待替换的答案图片" />
           </div>
@@ -664,22 +664,6 @@ onMounted(() =>
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-}
-.paper-link-btn {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #5145cd;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.paper-link-btn:hover:not(:disabled) {
-  text-decoration: underline;
-}
-.paper-link-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 .paper-file-input {
   display: none;
