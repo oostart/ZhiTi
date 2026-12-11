@@ -33,24 +33,23 @@ import {
   removePendingAnswer,
   state,
   ui,
-  updateQuestion,
-  type PendingAnswer
+  updateQuestion
 } from '../store'
 import { toast } from '../composables/toast'
-import { analyzeQuestion, recommendKnowledge } from '../ai'
+import { analyzeQuestion, generateAnswer, recommendKnowledge } from '../ai'
 import {
   docToPlainText,
   hasContentDoc,
   recognizeAnswerLayout,
   recognizeQuestionLayout
 } from '../utils/layout'
-import { buildLayoutImage, buildRegionsImage } from '../utils/layoutImage'
+import { buildLayoutImage } from '../utils/layoutImage'
+import { answerFill, resetAnswerFill, runAnswerFill } from '../utils/answerFill'
 import { requestStopBatchRecognition, startBatchRecognition } from '../utils/batchRecognition'
 import { mergeContinuationLines } from '../utils/reflow'
 import { isTypingTarget } from '../utils/dom'
 import { renderMathText } from '../utils/mathText'
-import { answerTag, questionTag } from '../utils/label'
-import { compressImage } from '../utils/image'
+import { questionTag, subjectName } from '../utils/label'
 import {
   DIFFICULTY_LABELS,
   QUESTION_TYPES,
@@ -83,10 +82,8 @@ const dirty = ref(false)
 const saving = ref(false)
 const aiBusy = ref<'' | 'knowledge' | 'analysis'>('')
 const answerRecognizing = ref(false)
+const answerGenerating = ref(false)
 const answerPickTargetId = ref<number | null>(null)
-const answerPickBusy = ref(false)
-const answerPickStep = ref('')
-const answerPickError = ref('')
 const answerOverwriteTarget = ref<QuestionSummary | null>(null)
 const pendingDelete = ref<QuestionSummary | null>(null)
 const imagePreview = ref('')
@@ -107,38 +104,45 @@ const paperTitle = computed(() => {
   if (!draft.value) return '题目文档'
   return `${questionLabelOf(draft.value)} · 题目文档`
 })
-/** 后台批量识别更新题目后，同步当前打开的文档；有未保存编辑时以用户内容为准 */
+/** 后台识别/答案填入更新题目后，同步当前打开的文档；有未保存编辑时以用户内容为准 */
 watch(
   () => state.detailVersion,
   () => {
     if (!draft.value || dirty.value) return
     const latest = state.details.get(draft.value.id)
     if (!latest) return
-    if (latest.content && JSON.stringify(latest.content) === JSON.stringify(draft.value.content)) return
+    const sameContent = !!latest.content && JSON.stringify(latest.content) === JSON.stringify(draft.value.content)
+    const sameAnswer =
+      latest.answer === draft.value.answer &&
+      (latest.answerImage ?? '') === (draft.value.answerImage ?? '') &&
+      JSON.stringify(latest.answerBlocks ?? []) === JSON.stringify(draft.value.answerBlocks ?? [])
+    if (sameContent && sameAnswer) return
     suppressDirty = true
-    draft.value.content = latest.content ? (JSON.parse(JSON.stringify(latest.content)) as ContentDoc) : undefined
-    draft.value.text = latest.text
-    draft.value.knowledge = [...latest.knowledge]
-    draft.value.analysis = latest.analysis
+    if (!sameContent) {
+      draft.value.content = latest.content ? (JSON.parse(JSON.stringify(latest.content)) as ContentDoc) : undefined
+      draft.value.text = latest.text
+      draft.value.knowledge = [...latest.knowledge]
+      draft.value.analysis = latest.analysis
+    }
+    if (!sameAnswer) {
+      draft.value.answer = latest.answer
+      draft.value.answerImage = latest.answerImage
+      draft.value.answerBlocks = latest.answerBlocks
+        ? (JSON.parse(JSON.stringify(latest.answerBlocks)) as AnswerBlock[])
+        : undefined
+    }
     void nextTick(() => {
       suppressDirty = false
     })
   }
 )
 const activePending = computed(() => ui.pendingAnswers.find((item) => item.id === ui.activePendingAnswerId) ?? null)
-/** 当前答案框在其来源试卷内的序号（从 1 开始） */
-const activePendingIndex = computed(() => {
-  const pending = activePending.value
-  if (!pending) return 0
-  return (
-    ui.pendingAnswers.filter((item) => item.paperId === pending.paperId).findIndex((item) => item.id === pending.id) + 1
-  )
-})
 const answerPickPaper = computed(() => {
   const pending = activePending.value
   return pending ? (state.papers.find((p) => p.id === pending.paperId) ?? null) : null
 })
-const activePendingLabel = computed(() => answerTag(answerPickPaper.value?.subject, activePendingIndex.value))
+/** 答案框称呼：只带学科，不带序号 */
+const activePendingLabel = computed(() => `${subjectName(answerPickPaper.value?.subject)}答案`)
 const answerPickTarget = computed(() =>
   answerPickTargetId.value == null ? null : (questionById.value.get(answerPickTargetId.value) ?? null)
 )
@@ -550,10 +554,51 @@ async function recognizeAnswerFromImage(imageDataUrl: string) {
   }
 }
 
+/** 题目文档「生成答案」：AI 直接写答案文字，覆盖原有参考答案，结果需人工核对 */
+async function generateAnswerWithAi() {
+  if (!draft.value || answerGenerating.value) return
+  const questionId = draft.value.id
+  const text = (draft.value.content ? docToPlainText(draft.value.content) : draft.value.text).trim()
+  if (!text) {
+    toast('题目还没有文字内容，请先生成题目文档或手动补充题干', 'warning')
+    return
+  }
+  const route = aiRoute()
+  if (!route) {
+    toast('请先在「设置」里添加服务商并填写密钥', 'warning', 5200)
+    return
+  }
+  answerGenerating.value = true
+  try {
+    const result = await generateAnswer(route, {
+      text,
+      subject: activePaper.value?.subject ?? '',
+      grade: activePaper.value?.grade ?? ''
+    })
+    if (draft.value?.id !== questionId) {
+      toast('题目已切换，本次结果未写入', 'warning')
+      return
+    }
+    const answer = result.trim()
+    if (!answer) {
+      toast('AI 未返回答案内容，请重试', 'warning')
+      return
+    }
+    draft.value.answer = answer
+    // 生成结果是纯文字：清掉原先从答案原图识别出的图文块，避免图文对不上
+    draft.value.answerBlocks = undefined
+    dirty.value = true
+    toast('已生成答案，请仔细检查后保存', 'success', 4200)
+  } catch (error) {
+    toast('生成答案失败：' + ((error as Error).message || '未知错误'), 'error', 5200)
+  } finally {
+    answerGenerating.value = false
+  }
+}
+
 function exitAnswerPick() {
   answerPickTargetId.value = null
-  answerPickStep.value = ''
-  answerPickError.value = ''
+  resetAnswerFill()
   answerOverwriteTarget.value = null
 }
 
@@ -587,7 +632,7 @@ async function openQuestionPaper(question: QuestionSummary) {
 function onQuestionCardClick(question: QuestionSummary) {
   if (activePending.value) {
     answerPickTargetId.value = question.id
-    answerPickError.value = ''
+    answerFill.error = ''
     return
   }
   if (ui.selectMode) {
@@ -598,14 +643,14 @@ function onQuestionCardClick(question: QuestionSummary) {
 }
 
 function startAnswerFill() {
-  if (answerPickBusy.value) return
+  if (answerFill.busy) return
   const target = answerPickTarget.value
   const pending = activePending.value
   if (!target || !pending) {
     toast('请先在题库中点击一道题目作为目标', 'warning')
     return
   }
-  answerPickError.value = ''
+  answerFill.error = ''
   if (!aiRoute()) {
     toast('请先在「设置」里添加服务商并填写密钥', 'warning', 5200)
     return
@@ -614,72 +659,18 @@ function startAnswerFill() {
     answerOverwriteTarget.value = target
     return
   }
-  void runAnswerFill(target, pending)
+  void runAnswerFill(target.id, pending)
 }
 
 function confirmAnswerOverwrite() {
   const target = answerOverwriteTarget.value
   const pending = activePending.value
   answerOverwriteTarget.value = null
-  if (target && pending) void runAnswerFill(target, pending)
-}
-
-async function runAnswerFill(target: QuestionSummary, pending: PendingAnswer) {
-  answerPickBusy.value = true
-  answerPickError.value = ''
-  answerPickStep.value = '正在读取答案区域原图…'
-  let step = '答案图读取'
-  try {
-    const rawImage = await buildRegionsImage(pending.paperId, pending.regions)
-    if (!rawImage) throw new Error('无法读取答案区域原图，原试卷可能已被删除，请回到「题目切割」重新框选')
-    const answerImage = await compressImage(rawImage).catch(() => rawImage)
-    let question = await ensureQuestion(target.id)
-    if (!question) throw new Error('题目已不存在，请刷新题库')
-    const hadContent = question.has_content
-    if (!hadContent) {
-      step = '原图识别'
-      answerPickStep.value = '步骤 1/2 · 正在识别原图生成题目文档…'
-      const layoutImage = await buildLayoutImage(question)
-      const route = aiRoute()
-      if (!route) throw new Error('请先在「设置」里添加服务商并填写密钥')
-      const layout = await recognizeQuestionLayout(route, layoutImage)
-      await updateQuestion(question.id, { content: layout.content, text: layout.text })
-      question = (await ensureQuestion(target.id)) ?? question
-    }
-    step = '答案识别'
-    answerPickStep.value = hadContent ? '步骤 1/1 · 正在识别答案…' : '步骤 2/2 · 正在识别答案…'
-    const recognized = await recognizeAnswer(answerImage)
-    step = '答案写入'
-    answerPickStep.value = '正在写入参考答案…'
-    await updateQuestion(question.id, { answer: recognized.text, answerBlocks: recognized.blocks, answerImage })
-    const targetLabel = questionLabelOf(question)
-    const pendingSubject = state.papers.find((p) => p.id === pending.paperId)?.subject
-    const pendingNo =
-      ui.pendingAnswers.filter((item) => item.paperId === pending.paperId).findIndex((item) => item.id === pending.id) +
-      1
-    const pendingLabel = answerTag(pendingSubject, pendingNo)
-    removePendingAnswer(pending.id)
-    exitAnswerPick()
-    const remains = ui.pendingAnswers.length
-    const figures = recognized.figureCount ? `（含 ${recognized.figureCount} 张插图）` : ''
-    toast(
-      remains
-        ? `已写入「${targetLabel}」的参考答案${figures}并移除「${pendingLabel}」，还有 ${remains} 个答案框待处理`
-        : `已写入「${targetLabel}」的参考答案${figures}，请核对`,
-      'success',
-      4200
-    )
-  } catch (error) {
-    answerPickError.value = `${step}失败：${(error as Error).message || '未知错误'}`
-    toast(answerPickError.value, 'error', 5600)
-  } finally {
-    answerPickBusy.value = false
-    answerPickStep.value = ''
-  }
+  if (target && pending) void runAnswerFill(target.id, pending)
 }
 
 function cancelAnswerPick() {
-  if (answerPickBusy.value) return
+  if (answerFill.busy) return
   const pending = activePending.value
   if (!pending) {
     exitAnswerPick()
@@ -1217,7 +1208,7 @@ onBeforeUnmount(() => {
       <div class="answer-pick-main">
         <div class="answer-pick-mode">
           <Sparkles :size="13" />
-          正在为 <span class="answer-pick-tag">{{ activePendingLabel }}</span> 选择题目
+          正在为 <span class="answer-pick-tag">{{ activePendingLabel }}</span> 寻找题目
           <span class="answer-pick-source">
             <template v-if="activePending.regions.length > 1">
               {{ activePending.regions.length }} 个区域 ·
@@ -1228,23 +1219,23 @@ onBeforeUnmount(() => {
             >共 {{ ui.pendingAnswers.length }} 个答案框待处理</span
           >
         </div>
-        <div v-if="answerPickBusy" class="answer-pick-progress">
+        <div v-if="answerFill.busy" class="answer-pick-progress">
           <Loader2 :size="13" class="spin" />
-          <span>{{ answerPickStep || '正在处理…' }}</span>
+          <span>{{ answerFill.step || '正在处理…' }}</span>
         </div>
-        <div v-else-if="answerPickError" class="answer-pick-error">{{ answerPickError }}</div>
+        <div v-else-if="answerFill.error" class="answer-pick-error">{{ answerFill.error }}</div>
         <div v-else class="answer-pick-target">
           {{ answerPickSummary || '点击下方任意题目卡片，选中要填入答案的题目' }}
         </div>
       </div>
       <div class="answer-pick-actions">
-        <button class="btn btn-ghost btn-sm" :disabled="answerPickBusy" @click="cancelAnswerPick">取消</button>
+        <button class="btn btn-ghost btn-sm" :disabled="answerFill.busy" @click="cancelAnswerPick">取消</button>
         <button
           class="btn btn-primary btn-sm"
-          :disabled="!answerPickTargetId || answerPickBusy"
+          :disabled="!answerPickTargetId || answerFill.busy"
           @click="startAnswerFill"
         >
-          <Loader2 v-if="answerPickBusy" :size="13" class="spin" />
+          <Loader2 v-if="answerFill.busy" :size="13" class="spin" />
           <Sparkles v-else :size="13" />
           识别并填入
         </button>
@@ -1275,6 +1266,7 @@ onBeforeUnmount(() => {
       :difficulty="draft.difficulty"
       :ai-busy="aiBusy"
       :answer-recognizing="answerRecognizing"
+      :answer-generating="answerGenerating"
       :recognizing="layoutBusy"
       :recognize-status="layoutStatus"
       :background-recognizing="recognizingIds.has(draft.id)"
@@ -1287,6 +1279,7 @@ onBeforeUnmount(() => {
       @update:question-type="updateQuestionType"
       @update:difficulty="updateDifficulty"
       @recognize-answer="recognizeAnswerFromImage"
+      @generate-answer="generateAnswerWithAi"
       @ai="runAi"
       @save="saveDraft()"
       @relayout="relayoutFromPaper"

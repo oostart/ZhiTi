@@ -34,6 +34,7 @@ const props = defineProps<{
   difficulty: number
   aiBusy: '' | 'knowledge' | 'analysis'
   answerRecognizing: boolean
+  answerGenerating: boolean
   recognizing: boolean
   recognizeStatus: string
   /** 后台识别任务正在处理这道题：题库卡片转圈时，文档里同步提示 */
@@ -53,6 +54,7 @@ const emit = defineEmits<{
   (event: 'update:question-type', value: string): void
   (event: 'update:difficulty', value: number): void
   (event: 'recognize-answer', imageDataUrl: string): void
+  (event: 'generate-answer'): void
   (event: 'ai', kind: 'knowledge' | 'analysis'): void
 }>()
 
@@ -72,6 +74,13 @@ const answerFileInput = ref<HTMLInputElement | null>(null)
 const analysisBox = ref<HTMLTextAreaElement | null>(null)
 const analysisEditing = ref(false)
 const pendingImage = ref('')
+/** 「生成答案」前的风险提示弹窗 */
+const generateConfirmOpen = ref(false)
+
+function confirmGenerateAnswer() {
+  generateConfirmOpen.value = false
+  emit('generate-answer')
+}
 
 const analysisHtml = computed(() => renderMathText(normalizeNumberedList(props.analysis)))
 /** 文档内识别或后台识别进行中：空状态里的「AI识别」按钮直接转圈 */
@@ -345,10 +354,20 @@ onMounted(() =>
                     <button
                       type="button"
                       class="paper-ai-btn"
+                      :disabled="props.answerGenerating"
+                      @click="generateConfirmOpen = true"
+                    >
+                      <Loader2 v-if="props.answerGenerating" :size="12" class="spin" />
+                      <Sparkles v-else :size="12" />
+                      {{ props.answerGenerating ? '正在生成…' : '生成答案' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="paper-ai-btn"
                       :disabled="props.answerRecognizing"
                       @click="answerFileInput?.click()"
                     >
-                      <ImagePlus :size="12" /> {{ props.answerImage ? '替换图片' : '导入图片' }}
+                      <ImagePlus :size="12" /> {{ props.answerImage ? '替换图片' : '导入答案' }}
                     </button>
                     <input
                       ref="answerFileInput"
@@ -361,6 +380,9 @@ onMounted(() =>
                 </header>
                 <div v-if="props.answerRecognizing" class="paper-answer-status">
                   <Loader2 :size="12" class="spin" /> 正在识别图片中的文字与公式…
+                </div>
+                <div v-else-if="props.answerGenerating" class="paper-answer-status">
+                  <Loader2 :size="12" class="spin" /> 正在用 AI 生成答案…
                 </div>
                 <div class="paper-answer-body" tabindex="0" @paste="onAnswerPaste">
                   <RichContent
@@ -460,6 +482,20 @@ onMounted(() =>
             </button>
           </template>
         </PaperSourceViewer>
+
+        <AppModal
+          v-if="generateConfirmOpen"
+          title="生成答案"
+          :width="400"
+          :z-index="1060"
+          @close="generateConfirmOpen = false"
+        >
+          <template #description>用 AI 生成答案可能有误，请仔细检查。</template>
+          <template #actions>
+            <button class="btn" @click="generateConfirmOpen = false">取消</button>
+            <button class="btn btn-primary" @click="confirmGenerateAnswer">确认</button>
+          </template>
+        </AppModal>
 
         <AppModal
           v-if="pendingImage"

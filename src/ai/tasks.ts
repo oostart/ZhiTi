@@ -73,6 +73,30 @@ export async function recommendKnowledge(
     .slice(0, 4)
 }
 
+/** AI 生成参考答案：只输出答案本身，结果需人工核对。 */
+export async function generateAnswer(
+  route: AiRoute,
+  question: { text: string; subject: string; grade: string }
+): Promise<string> {
+  const content = await chat(
+    route,
+    [
+      {
+        role: 'system',
+        content: [
+          '你是一位中小学教研专家。请为这道题写出参考答案。',
+          '只输出答案本身：不要复述题目，不要写解题过程，不要任何开场白或说明。',
+          '分小题作答时按题号逐行输出，选择题直接给选项字母。',
+          '数学公式用 LaTeX：行内用 $...$ 包裹，独立公式用 $$...$$，不要写裸命令。'
+        ].join('\n')
+      },
+      { role: 'user', content: questionPrompt(question.subject, question.grade, question.text) }
+    ],
+    { maxTokens: 1200 }
+  )
+  return stripFence(content)
+}
+
 /** AI 题目理解：考察模型、应用场景、解题思路。 */
 export async function analyzeQuestion(
   route: AiRoute,
