@@ -33,7 +33,7 @@ const actions: PaletteItem[] = [
   {
     id: 'nav-export',
     label: '题目导出',
-    hint: 'PDF / Word / PPT / ZIP',
+    hint: 'PDF / ZIP',
     group: '导航',
     run: () => {
       close()

@@ -211,7 +211,7 @@ fn allowed_extension(path: &Path) -> bool {
             .and_then(|ext| ext.to_str())
             .map(|ext| ext.to_ascii_lowercase())
             .as_deref(),
-        Some("pdf" | "docx" | "pptx" | "zip")
+        Some("pdf" | "zip")
     )
 }
 
@@ -225,7 +225,7 @@ pub fn export_write_file(app: AppHandle, path: String, data_base64: String) -> R
         return Err("导出路径必须是绝对路径".to_string());
     }
     if !allowed_extension(&target) {
-        return Err("仅支持导出为 PDF / Word / PPT / ZIP 文件".to_string());
+        return Err("仅支持导出为 PDF / ZIP 文件".to_string());
     }
     if target.is_dir() {
         return Err("导出路径是文件夹，请选择文件名".to_string());
@@ -273,8 +273,7 @@ mod tests {
     #[test]
     fn only_allows_export_file_extensions() {
         assert!(allowed_extension(Path::new("C:/tmp/a.pdf")));
-        assert!(allowed_extension(Path::new("C:/tmp/a.DOCX")));
-        assert!(allowed_extension(Path::new("C:/tmp/a.pptx")));
+        assert!(allowed_extension(Path::new("C:/tmp/a.PDF")));
         assert!(allowed_extension(Path::new("C:/tmp/a.zip")));
         assert!(!allowed_extension(Path::new("C:/tmp/a.exe")));
         assert!(!allowed_extension(Path::new("C:/tmp/a")));

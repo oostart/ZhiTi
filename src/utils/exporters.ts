@@ -1,9 +1,8 @@
-// pdf-lib / pptxgenjs / jszip 体积大且只在对应格式导出时用到：
-// 在各自分支内动态 import，避免进入导出页就一次性加载三种格式的重库
+// pdf-lib / jszip 体积大且只在对应格式导出时用到：
+// 在各自分支内动态 import，避免进入导出页就一次性加载重库
 import { difficultyLabel, type ExportOptions, type Question } from '../types'
 import { createTextCanvas, dataUrlToBytes, loadImage, mimeOf, sanitizeFileName } from './image'
 import { renderQuestionBlock } from './contentRender'
-import { exportDocx } from './docxExport'
 
 const DPI = 200
 const PX_PER_MM = DPI / 25.4
@@ -11,12 +10,6 @@ const PAGE_MM = {
   a4: { w: 210, h: 297 },
   letter: { w: 215.9, h: 279.4 }
 }
-
-/** 题目文档在 PDF 中的基准字号（五号） */
-const CONTENT_PT = 10.5
-/** PPT 每页内容渲染宽度与基准字号（投屏可读） */
-const PPT_WIDTH_PX = 2400
-const PPT_CONTENT_PT = 16
 
 const ptToPx = (pt: number) => (pt * DPI) / 72
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
@@ -38,6 +31,14 @@ interface PageState {
   y: number
   hasContent: boolean
   hasBlock: boolean
+}
+
+interface RenderedBlock {
+  canvas: HTMLCanvasElement
+  /** 可以安全切开的高度（canvas 像素，升序） */
+  breaks: number[]
+  fallback: boolean
+  reason: string
 }
 
 function createPage(pageW: number, pageH: number, margin: number): PageState {
@@ -114,30 +115,30 @@ function imageToCanvas(image: HTMLImageElement, targetWidth: number): HTMLCanvas
   return canvas
 }
 
-function sliceCanvas(source: HTMLCanvasElement, offsetY: number, height: number): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = source.width
-  canvas.height = Math.max(1, height)
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.drawImage(source, 0, offsetY, source.width, height, 0, 0, source.width, height)
-  return canvas
+/**
+ * 从 offset 起最多切多高：优先落在行/图片块的下沿，不会把文字或公式从中间劈开；
+ * 一行都放不下时才按容量硬切。
+ */
+function nextSliceHeight(breaks: number[], offset: number, capacity: number): number {
+  const limit = offset + capacity
+  let best = 0
+  for (const value of breaks) {
+    if (value <= offset + 8) continue
+    if (value > limit) break
+    best = value
+  }
+  return best > 0 ? best - offset : Math.max(1, Math.floor(capacity))
 }
 
 /** 渲染一道题的排版块；失败时回退原图 */
-async function renderBlock(
-  question: Question,
-  options: ExportOptions,
-  widthPx: number,
-  baseFontPx: number
-): Promise<{ canvas: HTMLCanvasElement; fallback: boolean; reason: string } | null> {
-  const rendered = await renderQuestionBlock(question, options, widthPx, baseFontPx)
-  if (rendered.canvas) return { canvas: rendered.canvas, fallback: false, reason: '' }
+async function renderBlock(question: Question, options: ExportOptions, widthPx: number): Promise<RenderedBlock | null> {
+  const rendered = await renderQuestionBlock(question, options, widthPx)
+  if (rendered.canvas) return { canvas: rendered.canvas, breaks: rendered.breaks, fallback: false, reason: '' }
 
   const image = await loadImage(question.image).catch(() => null)
   if (!image) return null
-  return { canvas: imageToCanvas(image, widthPx), fallback: true, reason: rendered.error || '排版失败' }
+  const canvas = imageToCanvas(image, widthPx)
+  return { canvas, breaks: [], fallback: true, reason: rendered.error || '排版失败' }
 }
 
 function baseName(options: ExportOptions): string {
@@ -159,7 +160,6 @@ export async function exportPdf(
   const contentBottom = pageH - margin
   const gutter = options.showNumber ? Math.round(ptToPx(12)) : 0
   const blockWidth = Math.max(1, Math.round((contentW - gutter) * clamp(options.scale, 0.4, 1)))
-  const baseFontPx = ptToPx(CONTENT_PT)
 
   const { PDFDocument } = await import('pdf-lib')
   const pdf = await PDFDocument.create()
@@ -182,30 +182,30 @@ export async function exportPdf(
   for (let i = 0; i < questions.length; i++) {
     const question = questions[i]
     onProgress?.({ done: i, total: questions.length })
-    const block = await renderBlock(question, options, blockWidth, baseFontPx)
+    const block = await renderBlock(question, options, blockWidth)
     if (!block) {
       warnings.push(`第 ${i + 1} 题排版失败且原图不可用，已跳过`)
       onProgress?.({ done: i + 1, total: questions.length })
       continue
     }
-    if (block.fallback) warnings.push(`第 ${i + 1} 题排版失败（${block.reason}），已回退原图`)
+    if (block.fallback) {
+      warnings.push(`第 ${i + 1} 题未能按题目文档排版（${block.reason}），已改用题目原图，版式与题目文档不一致`)
+    }
 
-    if (options.onePerPage && current.hasBlock) {
-      await flushPage()
-      current = createPage(pageW, pageH, margin)
-    } else if (current.hasBlock && current.y + block.canvas.height > contentBottom) {
+    const height = block.canvas.height
+    if (current.hasBlock && (options.onePerPage || current.y + height > contentBottom)) {
       await flushPage()
       current = createPage(pageW, pageH, margin)
     }
 
     let offset = 0
     let firstSlice = true
-    while (offset < block.canvas.height) {
+    while (offset < height) {
       if (contentBottom - current.y < 20 && current.hasContent) {
         await flushPage()
         current = createPage(pageW, pageH, margin)
       }
-      const sliceH = Math.min(block.canvas.height - offset, contentBottom - current.y)
+      const sliceH = Math.min(height - offset, nextSliceHeight(block.breaks, offset, contentBottom - current.y))
       const x = margin + gutter
       if (firstSlice && options.showNumber) {
         current.ctx.fillStyle = '#0f172a'
@@ -230,7 +230,7 @@ export async function exportPdf(
       current.hasBlock = true
       offset += sliceH
       firstSlice = false
-      if (offset < block.canvas.height) {
+      if (offset < height) {
         await flushPage()
         current = createPage(pageW, pageH, margin)
       }
@@ -249,105 +249,6 @@ export async function exportPdf(
     filename: `${baseName(options)}.pdf`,
     warnings
   }
-}
-
-export async function exportPptx(
-  questions: Question[],
-  options: ExportOptions,
-  onProgress?: (progress: ExportProgress) => void
-): Promise<ExportResult> {
-  const { default: PptxGenJS } = await import('pptxgenjs')
-  const pptx = new PptxGenJS()
-  pptx.layout = 'LAYOUT_16x9'
-  pptx.title = options.title || '试卷'
-
-  if (options.title.trim()) {
-    const slide = pptx.addSlide()
-    slide.background = { color: 'FFFFFF' }
-    slide.addText(options.title.trim(), {
-      x: 0.6,
-      y: 2.0,
-      w: 8.8,
-      h: 1.2,
-      fontSize: 34,
-      bold: true,
-      color: '0F172A',
-      align: 'center',
-      valign: 'middle'
-    })
-    if (options.subtitle.trim()) {
-      slide.addText(options.subtitle.trim(), {
-        x: 0.6,
-        y: 3.2,
-        w: 8.8,
-        h: 0.6,
-        fontSize: 16,
-        color: '64748B',
-        align: 'center'
-      })
-    }
-    slide.addShape('line', { x: 3.0, y: 3.95, w: 4.0, h: 0, line: { color: 'CBD5E1', width: 1.5 } })
-  }
-
-  const warnings: string[] = []
-  const slideW = 13.333
-  const slideH = 7.5
-  const contentLeft = 0.5
-  const contentWidth = slideW - contentLeft * 2
-  const areaTop = options.showNumber ? 0.75 : 0.4
-  const areaBottom = 0.5
-  const availableH = slideH - areaTop - areaBottom
-  const pxPerInch = PPT_WIDTH_PX / contentWidth
-  const baseFontPx = ptToPx(PPT_CONTENT_PT)
-  const maxSlicePx = Math.floor(availableH * pxPerInch)
-
-  for (let i = 0; i < questions.length; i++) {
-    const question = questions[i]
-    onProgress?.({ done: i, total: questions.length })
-    const block = await renderBlock(question, options, PPT_WIDTH_PX, baseFontPx)
-    if (!block) {
-      warnings.push(`第 ${i + 1} 题排版失败且原图不可用，已跳过`)
-      onProgress?.({ done: i + 1, total: questions.length })
-      continue
-    }
-    if (block.fallback) warnings.push(`第 ${i + 1} 题排版失败（${block.reason}），已回退原图`)
-
-    const sliceCount = Math.max(1, Math.ceil(block.canvas.height / maxSlicePx))
-    for (let sliceIndex = 0; sliceIndex < sliceCount; sliceIndex++) {
-      const offset = sliceIndex * maxSlicePx
-      const sliceH = Math.min(maxSlicePx, block.canvas.height - offset)
-      const slice = sliceCanvas(block.canvas, offset, sliceH)
-      const slide = pptx.addSlide()
-      slide.background = { color: 'FFFFFF' }
-      if (options.showNumber) {
-        slide.addText(sliceIndex === 0 ? `第 ${i + 1} 题` : `第 ${i + 1} 题（续）`, {
-          x: 0.45,
-          y: 0.25,
-          w: 3,
-          h: 0.4,
-          fontSize: 15,
-          bold: true,
-          color: '4F46E5'
-        })
-      }
-      slide.addImage({
-        data: slice.toDataURL('image/jpeg', 0.92),
-        x: contentLeft,
-        y: areaTop,
-        w: contentWidth,
-        h: sliceH / pxPerInch
-      })
-      slice.width = 0
-      slice.height = 0
-    }
-
-    block.canvas.width = 0
-    block.canvas.height = 0
-    onProgress?.({ done: i + 1, total: questions.length })
-  }
-
-  const blob = (await pptx.write({ outputType: 'blob' })) as Blob
-  return { blob, filename: `${baseName(options)}.pptx`, warnings }
 }
 
 export async function exportZip(questions: Question[], options: ExportOptions): Promise<ExportResult> {
@@ -387,12 +288,10 @@ export async function exportZip(questions: Question[], options: ExportOptions): 
   return { blob, filename: `${baseName(options)}-素材包.zip`, warnings: [] }
 }
 
-export type ExportFormat = 'pdf' | 'docx' | 'pptx' | 'zip'
+export type ExportFormat = 'pdf' | 'zip'
 
 export const FORMAT_LABELS: Record<ExportFormat, string> = {
   pdf: 'PDF',
-  docx: 'Word 文档',
-  pptx: 'PPT 演示文稿',
   zip: '素材包 ZIP'
 }
 
@@ -405,10 +304,6 @@ export async function exportQuestions(
   switch (format) {
     case 'pdf':
       return exportPdf(questions, options, onProgress)
-    case 'docx':
-      return exportDocx(questions, options, onProgress)
-    case 'pptx':
-      return exportPptx(questions, options, onProgress)
     case 'zip':
       return exportZip(questions, options)
   }

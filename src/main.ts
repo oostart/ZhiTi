@@ -8,7 +8,7 @@ import { router } from './router'
 import { toast } from './composables/toast'
 // woff2-only 版本：WebView2 不需要 ttf/woff 副本，安装包少打包约 700KB 字体
 import './assets/katex.woff2.min.css'
-// mhchem 由各 KaTeX 使用方（mathText/layout/docxExport/MathNodeView）自行注册，避免启动即加载 katex JS
+// mhchem 由各 KaTeX 使用方（mathText/layout/MathNodeView）自行注册，避免启动即加载 katex JS
 import './styles/index.css'
 
 // 应用只支持桌面端：存储、系统对话框与原始文件都依赖 Tauri。

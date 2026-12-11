@@ -20,7 +20,8 @@ export const useExportPreferences = defineStore('exportPreferences', () => {
         STORAGE_KEY
       )
       if (!saved) return
-      if (saved.format) format.value = saved.format
+      // 旧版本存过已下线的格式（Word / PPT），只接受当前支持的
+      if (saved.format === 'pdf' || saved.format === 'zip') format.value = saved.format
       if (saved.options) Object.assign(options, saved.options)
     } catch {
       /* 读取失败时使用默认值 */
