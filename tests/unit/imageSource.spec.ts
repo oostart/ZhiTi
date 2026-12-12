@@ -17,7 +17,7 @@ describe('图片试卷容器', () => {
     expect(restored[0].mime).toBe('image/png')
   })
 
-  it('不会被误判成 PDF 或 docx', () => {
+  it('不会被误判成 PDF 或压缩包', () => {
     expect(isImagePack(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0, 0, 0, 0]).buffer)).toBe(false)
     expect(isImagePack(new Uint8Array([0x50, 0x4b, 3, 4, 0, 0, 0, 0]).buffer)).toBe(false)
     expect(isImagePack(new Uint8Array([0x5a, 0x54, 0x49]).buffer)).toBe(false)

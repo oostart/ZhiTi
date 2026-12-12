@@ -36,7 +36,7 @@ export interface OpenedPdf {
   bytes: ArrayBuffer
 }
 
-/** 已有字节时直接解析（Word 转成 PDF 后走这里） */
+/** 已有字节时直接解析 */
 export async function openPdfBytes(bytes: ArrayBuffer): Promise<OpenedPdf> {
   const pdfjsLib = await loadPdfjs()
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise
