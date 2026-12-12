@@ -135,7 +135,7 @@ pub fn list() -> Vec<Tool> {
         },
         Tool {
             name: "question_update",
-            description: "修改一道题的字段（只改传入的字段）：题干、答案、题型、难度、知识点、题目分析、区域。",
+            description: "修改一道题的字段（只改传入的字段）：题干、答案、题型、难度、知识点、题目分析、区域。传 text 会按该文本重建题目文档，保证题库列表与题目文档一致；已有插图的题目不能用它改题干，请改用 question_set_content。",
             schema: json!({
                 "type": "object",
                 "properties": {
@@ -153,7 +153,7 @@ pub fn list() -> Vec<Tool> {
         },
         Tool {
             name: "question_set_content",
-            description: "写入一道题的结构化题目文档（识别结果）。blocks 按从上到下的顺序排列：type=text 的块用 text 字段，行内公式写成 $...$，整行独立公式写成 $$...$$；type=math 的块用 latex 与 display；type=image 的块用 imagePath 或 imageBase64 上传插图。不传 text 时会自动按文档生成题干纯文本。",
+            description: "写入一道题的结构化题目文档（识别结果）。blocks 按从上到下的顺序排列：type=text 的块用 text 字段，行内公式写成 $...$，整行独立公式写成 $$...$$；type=math 的块用 latex 与 display；type=image 的块用 imagePath 或 imageBase64 上传插图。题干纯文本一律由 blocks 自动生成，不要另外传 text（传了也会被忽略），以保证题库列表与题目文档显示一致。",
             schema: json!({
                 "type": "object",
                 "properties": {
@@ -175,8 +175,7 @@ pub fn list() -> Vec<Tool> {
                             },
                             "required": ["type"]
                         }
-                    },
-                    "text": { "type": "string", "description": "题干纯文本；不传则自动生成" }
+                    }
                 },
                 "required": ["questionId", "blocks"]
             }),
@@ -718,7 +717,19 @@ fn update_question(app: &AppHandle, args: &Value) -> Result<Value, String> {
     with_conn(app, |conn| {
         let mut value = load_question(conn, id)?.ok_or_else(|| "题目不存在".to_string())?;
         if let Some(text) = args.get("text").and_then(Value::as_str) {
+            // 题干与题目文档必须同源：改 text 时一并重建文档，避免两边显示不一致
+            if value
+                .get("content")
+                .map(content_has_figure)
+                .unwrap_or(false)
+            {
+                return Err(
+                    "该题已有带插图的题目文档，改题干请用 question_set_content，以免插图位置丢失"
+                        .to_string(),
+                );
+            }
             value.insert("text".into(), json!(text));
+            value.insert("content".into(), text_to_doc(text));
         }
         if let Some(answer) = args.get("answer").and_then(Value::as_str) {
             value.insert("answer".into(), json!(answer));
@@ -857,6 +868,29 @@ fn line_to_node(line: &str) -> Value {
     json!({ "type": "paragraph", "content": line_children(line) })
 }
 
+/// 纯文本 → 题目文档（与前端 blocksToDoc 同一规则）。
+fn text_to_doc(text: &str) -> Value {
+    let nodes: Vec<Value> = text
+        .replace("\r\n", "\n")
+        .split('\n')
+        .map(line_to_node)
+        .collect();
+    json!({ "type": "doc", "content": nodes })
+}
+
+/// 题目文档里是否已有插图节点（插图位置无法从纯文本还原，重建会丢图）
+fn content_has_figure(content: &Value) -> bool {
+    content
+        .get("content")
+        .and_then(Value::as_array)
+        .map(|nodes| {
+            nodes
+                .iter()
+                .any(|node| node.get("type").and_then(Value::as_str) == Some("figure"))
+        })
+        .unwrap_or(false)
+}
+
 fn figure_node(key: &str, block: &Value) -> Value {
     let width = block
         .get("width")
@@ -971,8 +1005,8 @@ fn build_content(app: &AppHandle, blocks: &Value) -> Result<(Value, String), Str
 
 fn set_content(app: &AppHandle, args: &Value) -> Result<Value, String> {
     let id = arg_i64(args, "questionId")?;
-    let (doc, derived_text) = build_content(app, args.get("blocks").unwrap_or(&Value::Null))?;
-    let text = arg_str(args, "text").unwrap_or(derived_text);
+    // 题干纯文本一律由 blocks 推导：显式传入的 text 会被忽略，避免题库列表与题目文档显示不一致
+    let (doc, text) = build_content(app, args.get("blocks").unwrap_or(&Value::Null))?;
 
     with_conn(app, |conn| {
         let mut value = load_question(conn, id)?.ok_or_else(|| "题目不存在".to_string())?;
@@ -1111,6 +1145,28 @@ mod tests {
         let node = line_to_node("$$E=mc^2$$");
         assert_eq!(node["type"], "mathBlock");
         assert_eq!(node["attrs"]["latex"], "E=mc^2");
+    }
+
+    #[test]
+    fn text_to_doc_keeps_lines_and_math() {
+        let doc = text_to_doc("19.（17分）\n(1) 求 $f(x)$ 的最大值\n$$E=mc^2$$");
+        let nodes = doc["content"].as_array().unwrap();
+        assert_eq!(nodes.len(), 3);
+        assert_eq!(nodes[0]["type"], "paragraph");
+        assert_eq!(nodes[0]["content"][0]["text"], "19.（17分）");
+        assert_eq!(nodes[1]["content"][1]["type"], "mathInline");
+        assert_eq!(nodes[2]["type"], "mathBlock");
+    }
+
+    #[test]
+    fn detects_figures_in_content() {
+        assert!(content_has_figure(
+            &json!({ "type": "doc", "content": [{ "type": "figure", "attrs": {} }] })
+        ));
+        assert!(!content_has_figure(
+            &json!({ "type": "doc", "content": [{ "type": "paragraph", "content": [] }] })
+        ));
+        assert!(!content_has_figure(&Value::Null));
     }
 
     #[test]

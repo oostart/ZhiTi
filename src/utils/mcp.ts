@@ -105,7 +105,7 @@ export function buildInstallPrompt(status: McpStatus): string {
     '四、调用规则',
     '1. 导入试卷用 paper_import，只接受 PDF 或图片（png/jpg/webp）；docx、pptx、txt 等其它格式先由你转换成 PDF 或图片再上传。',
     '2. 用 paper_get 拿到原始试卷的本机路径，自己读图、自己切题：把每道题裁成一张图片，再用 question_create 上传图片并填写 regions（归一化坐标 0~1，原点在页面左上角）。',
-    '3. 题目内容由你自己识别，再用 question_set_content 写入：文字块行内公式写成 $...$，整行独立公式写成 $$...$$；插图用 image 类型单独上传。',
+    '3. 题目内容由你自己识别，再用 question_set_content 写入：文字块行内公式写成 $...$，整行独立公式写成 $$...$$；插图用 image 类型单独上传。题干纯文本会由内容自动生成，不要另外传 text，题库列表与题目文档必须显示一致。',
     '4. 识别要忠实于原图：题号、选项、空格按原样保留，不要统一格式。',
     '5. paper_delete / question_delete 不可恢复，执行前请先向我确认。',
     '6. 装好后先调用 library_stats 确认连接成功。'

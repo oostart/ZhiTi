@@ -256,7 +256,7 @@ describe('docToPlainText', () => {
         { type: 'figure', attrs: { src: 'data:image/jpeg;base64,AAAA' } }
       ]
     }
-    expect(docToPlainText(doc)).toBe('已知 $x^2$ 求值\n$y=2x$\n[图片]')
+    expect(docToPlainText(doc)).toBe('已知 $x^2$ 求值\n$$y=2x$$\n[图片]')
   })
 
   it('忽略空白段落并压缩多余空行', () => {

@@ -18,7 +18,7 @@ export function docToPlainText(doc: ContentDoc | undefined | null): string {
       }
       if (line.trim()) lines.push(line)
     } else if (node.type === 'mathBlock') {
-      lines.push(`$${node.attrs?.latex ?? ''}$`)
+      lines.push(`$$${node.attrs?.latex ?? ''}$$`)
     } else if (node.type === 'figure') {
       lines.push('[图片]')
     }
