@@ -60,17 +60,18 @@ import {
 const router = useRouter()
 const vueRoute = useRoute()
 
-const keyword = ref(ui.bankKeyword || '')
-const filterSubject = ref('')
-const filterGrade = ref('')
-const filterYear = ref('')
-const filterType = ref('')
-const filterDifficulty = ref('')
-const filterKnowledge = ref('')
-const filterPaper = ref('')
-const sortBy = ref<'order' | 'new' | 'difficulty'>('order')
+/** 筛选/排序/分页：初始化自 ui.bankView，离开题库页再回来时原样恢复 */
+const keyword = ref(ui.bankView.keyword)
+const filterSubject = ref(ui.bankView.subject)
+const filterGrade = ref(ui.bankView.grade)
+const filterYear = ref(ui.bankView.year)
+const filterType = ref(ui.bankView.type)
+const filterDifficulty = ref(ui.bankView.difficulty)
+const filterKnowledge = ref(ui.bankView.knowledge)
+const filterPaper = ref(ui.bankView.paper)
+const sortBy = ref<'order' | 'new' | 'difficulty'>(ui.bankView.sortBy)
 
-const pageIndex = ref(1)
+const pageIndex = ref(ui.bankView.pageIndex)
 const pageSize = 24
 const draft = ref<Question | null>(null)
 const dirty = ref(false)
@@ -172,6 +173,34 @@ watch(keyword, (value) => {
   ui.bankKeyword = value
   pageIndex.value = 1
 })
+
+/** 任何筛选/排序/翻页变化都写回会话状态，离开本视图再回来时原样恢复 */
+watch(
+  [
+    keyword,
+    filterSubject,
+    filterGrade,
+    filterYear,
+    filterType,
+    filterDifficulty,
+    filterKnowledge,
+    filterPaper,
+    sortBy,
+    pageIndex
+  ],
+  () => {
+    ui.bankView.keyword = keyword.value
+    ui.bankView.subject = filterSubject.value
+    ui.bankView.grade = filterGrade.value
+    ui.bankView.year = filterYear.value
+    ui.bankView.type = filterType.value
+    ui.bankView.difficulty = filterDifficulty.value
+    ui.bankView.knowledge = filterKnowledge.value
+    ui.bankView.paper = filterPaper.value
+    ui.bankView.sortBy = sortBy.value
+    ui.bankView.pageIndex = pageIndex.value
+  }
+)
 
 watch(
   () => [ui.pendingAnswers.length, ui.activePendingAnswerId] as const,
@@ -322,6 +351,13 @@ watch(subjectOptions, (options) => {
 watch(gradeOptions, (options) => {
   if (filterGrade.value && !options.includes(filterGrade.value)) filterGrade.value = ''
 })
+
+watch(
+  () => state.papers.map((p) => p.id),
+  (ids) => {
+    if (filterPaper.value && !ids.includes(Number(filterPaper.value))) filterPaper.value = ''
+  }
+)
 
 function snippet(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim()
@@ -888,6 +924,8 @@ function onKeydown(event: KeyboardEvent) {
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
+  // 恢复的页码可能超出当前筛选结果的页数（如期间删了题）
+  pageIndex.value = Math.min(Math.max(1, pageIndex.value), totalPages.value)
   validatePendingAnswer()
   const pendingId = ui.pendingPaperId
   if (pendingId == null) return

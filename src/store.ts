@@ -34,6 +34,35 @@ export interface PendingAnswer {
   createdAt: string
 }
 
+/** 题库页的筛选/排序/分页状态：切换到别的页面再回来时原样恢复 */
+export interface BankViewState {
+  keyword: string
+  subject: string
+  grade: string
+  year: string
+  type: string
+  difficulty: string
+  knowledge: string
+  paper: string
+  sortBy: 'order' | 'new' | 'difficulty'
+  pageIndex: number
+}
+
+export function createBankViewState(): BankViewState {
+  return {
+    keyword: '',
+    subject: '',
+    grade: '',
+    year: '',
+    type: '',
+    difficulty: '',
+    knowledge: '',
+    paper: '',
+    sortBy: 'order',
+    pageIndex: 1
+  }
+}
+
 export interface UiState {
   activePaperId: number | null
   activeQuestionId: number | null
@@ -45,6 +74,8 @@ export interface UiState {
   /** 导出设置弹窗开关（导出不再是独立路由页面） */
   exportOpen: boolean
   bankKeyword: string
+  /** 题库页筛选/排序/分页，跨视图切换后保留 */
+  bankView: BankViewState
   /** 每份试卷最后浏览的页码，切换视图/试卷后恢复 */
   cutPageByPaper: Record<number, number>
   /** 用户已进入切题页：之后从其它页面点回「试卷库」时直接回到切题页 */
@@ -93,6 +124,7 @@ export const ui = reactive<UiState>({
   selectMode: false,
   exportOpen: false,
   bankKeyword: '',
+  bankView: createBankViewState(),
   cutPageByPaper: {},
   cutViewActive: false,
   pendingAnswers: [],
@@ -514,6 +546,7 @@ export async function reloadStore(): Promise<void> {
   ui.pendingPaperId = null
   ui.exportIds = []
   ui.bankKeyword = ''
+  ui.bankView = createBankViewState()
   ui.cutPageByPaper = {}
   ui.cutViewActive = false
   ui.pendingAnswers = []
