@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Database, Info, Sparkles, X } from 'lucide-vue-next'
+import { Database, Info, Plug, Sparkles, X } from 'lucide-vue-next'
 import AiModelsSection from './AiModelsSection.vue'
 import DataSection from './sections/DataSection.vue'
+import McpSection from './sections/McpSection.vue'
 import AboutSection from './sections/AboutSection.vue'
 import { ui } from '../../store'
 import { isTopOverlay, popOverlay, pushOverlay } from '../../utils/dom'
@@ -13,15 +14,16 @@ import { isTopOverlay, popOverlay, pushOverlay } from '../../utils/dom'
  * 结构对齐 DeepSeek Harness 的 SettingsRoot（title/header + nav/options 网格）。
  */
 
-type SectionKey = 'models' | 'data' | 'about'
+type SectionKey = 'models' | 'data' | 'mcp' | 'about'
 
 const sections: { key: SectionKey; label: string; icon: typeof Sparkles }[] = [
   { key: 'models', label: '模型', icon: Sparkles },
   { key: 'data', label: '本地数据', icon: Database },
+  { key: 'mcp', label: 'MCP 使用说明', icon: Plug },
   { key: 'about', label: '关于', icon: Info }
 ]
 
-const active = ref<SectionKey>('models')
+const active = ref<SectionKey>(ui.settingsSection)
 const panelRef = ref<HTMLElement>()
 const router = useRouter()
 const token = Symbol('settings')
@@ -53,6 +55,7 @@ watch(
   () => ui.settingsOpen,
   async (open) => {
     if (open) {
+      active.value = ui.settingsSection
       restoreTarget = document.activeElement as HTMLElement | null
       lockScroll()
       pushOverlay(token)
@@ -71,7 +74,7 @@ watch(
 )
 
 onMounted(() => {
-  if (ui.settingsOpen) active.value = 'models'
+  if (ui.settingsOpen) active.value = ui.settingsSection
 })
 
 onBeforeUnmount(() => {
@@ -112,6 +115,7 @@ onBeforeUnmount(() => {
         <div class="settings-options">
           <AiModelsSection v-if="active === 'models'" />
           <DataSection v-else-if="active === 'data'" @cleared="onDataCleared" />
+          <McpSection v-else-if="active === 'mcp'" />
           <AboutSection v-else />
         </div>
       </div>

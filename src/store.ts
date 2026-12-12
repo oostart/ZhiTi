@@ -57,6 +57,8 @@ export interface UiState {
   helpOpen: boolean
   /** 设置弹窗开关（设置不再是独立路由页面） */
   settingsOpen: boolean
+  /** 打开设置弹窗时默认展示的分区 */
+  settingsSection: 'models' | 'data' | 'mcp' | 'about'
 }
 
 const defaultSettings: AppSettings = { ai: normalizeAiSettings(undefined) }
@@ -97,7 +99,8 @@ export const ui = reactive<UiState>({
   activePendingAnswerId: null,
   paletteOpen: false,
   helpOpen: false,
-  settingsOpen: false
+  settingsOpen: false,
+  settingsSection: 'models'
 })
 
 let pendingAnswerSeq = 0
@@ -471,6 +474,30 @@ export async function initStore(): Promise<void> {
   if (hasLegacyKeyMaterial(settings)) await repository.saveSettings(state.settings)
   await cleanupLegacyPresetKnowledge()
   state.ready = true
+}
+
+/**
+ * 外部写入（如 MCP 工具）后轻量刷新：只重读列表并清掉详情缓存，
+ * 不重置界面状态，避免打断用户正在进行的操作。
+ */
+export async function refreshStore(): Promise<void> {
+  const [papers, questions, knowledge] = await Promise.all([
+    repository.papers(),
+    repository.questions(),
+    repository.knowledge()
+  ])
+  state.papers = papers.sort((a, b) => b.created_at.localeCompare(a.created_at))
+  state.questions = questions.sort((a, b) => a.order - b.order)
+  state.knowledge = knowledge.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+  state.details.clear()
+  detailOrder.length = 0
+  state.detailVersion += 1
+  if (ui.activePaperId && !state.papers.some((paper) => paper.id === ui.activePaperId)) {
+    ui.activePaperId = state.papers[0]?.id ?? null
+  }
+  if (ui.activeQuestionId && !state.questions.some((question) => question.id === ui.activeQuestionId)) {
+    ui.activeQuestionId = null
+  }
 }
 
 export async function reloadStore(): Promise<void> {

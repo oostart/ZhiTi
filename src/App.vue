@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
+import { listen } from '@tauri-apps/api/event'
 import { ArrowLeft, FilePlus2, Library, ListChecks, Search, Settings } from 'lucide-vue-next'
 import ToastHost from './components/ToastHost.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import ShortcutsDialog from './components/ShortcutsDialog.vue'
 import AiModelPicker from './components/AiModelPicker.vue'
 import SettingsDialog from './components/settings/SettingsDialog.vue'
-import { initStore, PENDING_ANSWER_FLAG, state, ui } from './store'
+import OnboardingDialog from './components/OnboardingDialog.vue'
+import { initStore, PENDING_ANSWER_FLAG, refreshStore, state, ui } from './store'
+import { repository } from './services/repository'
 import { changeDataDir, getStorageState, migrateData } from './utils/storage'
 import { toast } from './composables/toast'
 import { subjectName } from './utils/label'
@@ -18,6 +21,18 @@ const route = useRoute()
 const router = useRouter()
 const bootError = ref('')
 const bootStatus = ref('正在加载本地题库…')
+const onboardingOpen = ref(false)
+let unlistenMcp: (() => void) | null = null
+let refreshTimer: ReturnType<typeof setTimeout> | null = null
+
+/** agent 通过 MCP 写入后刷新题库；连续写入合并成一次刷新 */
+function scheduleRefresh(): void {
+  if (refreshTimer) clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null
+    void refreshStore().catch(() => {})
+  }, 300)
+}
 
 const navItems: { path: string; label: string; icon: typeof FilePlus2 }[] = [
   { path: '/papers', label: '试卷库', icon: FilePlus2 },
@@ -116,6 +131,11 @@ function onKeydown(event: KeyboardEvent): void {
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
   try {
+    unlistenMcp = await listen('mcp:changed', scheduleRefresh)
+  } catch {
+    unlistenMcp = null
+  }
+  try {
     let storage = await getStorageState()
     // 首次启动不再弹窗询问，直接以默认目录作为数据目录（静默写入配置，便于后续在设置中切换时迁移数据）
     if (!storage.configured) storage = await changeDataDir(storage.defaultDir)
@@ -134,6 +154,7 @@ onMounted(async () => {
     }
     await initStore()
     if (!ui.activePaperId) ui.activePaperId = state.papers[0]?.id ?? null
+    if (!(await repository.getSetting<boolean>('onboarding.done'))) onboardingOpen.value = true
     if (sessionStorage.getItem(PENDING_ANSWER_FLAG) && !ui.pendingAnswers.length) {
       sessionStorage.removeItem(PENDING_ANSWER_FLAG)
       toast('答案区域信息已丢失（页面刷新或数据重置），请回到「题目切割」重新框选', 'warning', 6000)
@@ -145,7 +166,12 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  unlistenMcp?.()
+  unlistenMcp = null
+  if (refreshTimer) clearTimeout(refreshTimer)
+})
 </script>
 
 <template>
@@ -235,6 +261,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   <CommandPalette />
   <ShortcutsDialog />
   <SettingsDialog />
+  <OnboardingDialog v-if="onboardingOpen" @done="onboardingOpen = false" />
   <ToastHost />
 </template>
 

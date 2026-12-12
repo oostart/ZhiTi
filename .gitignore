@@ -15,6 +15,7 @@
 /.trae-html-share-packages
 .vscode/
 .idea/
+.qoder-input-files/
 
 # 本地环境与日志
 .env

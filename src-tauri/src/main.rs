@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod db;
+mod mcp;
 mod media;
 mod migrate;
 mod paths;
@@ -16,10 +17,13 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(db::AppState::default())
+        .manage(mcp::McpState::default())
         .setup(|app| {
             if let Some(main) = app.get_webview_window("main") {
                 window::fit_and_show(&main);
             }
+            // MCP 服务：失败只记录状态，不影响软件正常启动
+            let _ = mcp::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -54,7 +58,11 @@ fn main() {
             source_files::source_remove,
             secrets::secret_ai_key_get,
             secrets::secret_ai_key_set,
-            secrets::secret_ai_key_delete
+            secrets::secret_ai_key_delete,
+            mcp::mcp_status,
+            mcp::mcp_set_enabled,
+            mcp::mcp_set_port,
+            mcp::mcp_regenerate_token
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

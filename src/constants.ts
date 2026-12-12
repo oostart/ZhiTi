@@ -2,4 +2,4 @@
 export const PAPER_FONT_FAMILY = "'SimSun', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', serif"
 
 /** 与 package.json / tauri.conf.json / Cargo.toml 同步的应用版本 */
-export const APP_VERSION = '2.2.0'
+export const APP_VERSION = '2.5.0'
