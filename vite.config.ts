@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [vue()],
   base: './',
   server: {
+    // Windows 的 localhost 可能只解析到 IPv6；固定 IPv4，与 Tauri devUrl 保持一致。
+    host: '127.0.0.1',
     port: 5173,
     strictPort: true,
     watch: {

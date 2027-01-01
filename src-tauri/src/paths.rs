@@ -13,7 +13,6 @@ pub const REPORT_FILE: &str = "migration-report.json";
 pub const CONFIG_FILE: &str = "storage.json";
 
 const DATA_DIR_NAME: &str = "知题数据";
-const LEGACY_DATA_DIR_NAME: &str = "StudySI数据";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,19 +58,11 @@ pub fn configured_dir(app: &AppHandle) -> Option<PathBuf> {
     }
 }
 
-/// 新装用户使用「知题数据」；从旧版本升级的用户若 exe 同级存在旧目录则继续沿用，避免找不到数据。
+/// 开发版和正式版共用当前用户主目录下的「知题数据」。
 pub fn default_data_dir(app: &AppHandle) -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            let legacy = parent.join(LEGACY_DATA_DIR_NAME);
-            if legacy.is_dir() {
-                return legacy;
-            }
-            return parent.join(DATA_DIR_NAME);
-        }
-    }
     app.path()
-        .app_data_dir()
+        .home_dir()
+        .or_else(|_| app.path().app_data_dir())
         .map(|dir| dir.join(DATA_DIR_NAME))
         .unwrap_or_else(|_| PathBuf::from(DATA_DIR_NAME))
 }

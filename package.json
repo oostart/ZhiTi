@@ -18,7 +18,7 @@
     "katex:css": "node scripts/katex-woff2-css.mjs",
     "clean": "node scripts/clean.mjs",
     "clean:webview": "node scripts/clean-webview-cache.mjs",
-    "tauri": "tauri"
+    "tauri": "node scripts/tauri.mjs"
   },
   "engines": {
     "node": ">=20"
