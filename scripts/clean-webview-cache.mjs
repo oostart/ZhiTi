@@ -5,17 +5,15 @@
  */
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-if (process.platform !== 'win32') {
-  console.error('该脚本仅支持 Windows。')
+if (process.platform !== 'win32' || !process.env.LOCALAPPDATA) {
+  console.error('该脚本仅支持 Windows，需提供 LOCALAPPDATA。')
   process.exit(1)
 }
 
-// 只清理开发版默认目录，避免误删安装版和用户自定义目录中的数据。
-const root = fileURLToPath(new URL('../src-tauri/target/debug/', import.meta.url))
-const base = join(root, 'WebView2', 'EBWebView', 'Default')
-const targets = ['Cache', 'Code Cache', 'GPUCache', 'Service Worker']
+// 仅清理开发版可重建的缓存。
+const base = join(process.env.LOCALAPPDATA, 'com.studysi.zhiti.dev', 'EBWebView', 'Default')
+const targets = ['Cache', 'Code Cache', 'GPUCache']
 
 for (const name of targets) {
   const path = join(base, name)

@@ -1,13 +1,20 @@
 #!/usr/bin/env node
 /**
  * 清理本机构建产物，释放磁盘空间。
- * target 包含开发版默认 WebView2 配置。题库默认存放在构建目录之外。
+ * 可执行文件旁可能存有题库，只清理明确的构建缓存。
  */
 import { rm, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 const root = resolve(process.cwd())
-const targets = ['dist', 'coverage', 'node_modules/.vite', 'src-tauri/target']
+const targets = [
+  'dist',
+  'coverage',
+  'node_modules/.vite',
+  ...['debug', 'release'].flatMap((profile) =>
+    ['.fingerprint', 'build', 'deps', 'incremental'].map((dir) => `src-tauri/target/${profile}/${dir}`)
+  )
+]
 
 async function sizeOf(path) {
   try {

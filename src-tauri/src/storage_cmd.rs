@@ -50,7 +50,7 @@ pub fn storage_change_dir(
     let current = paths::resolve_dir(&app);
     #[cfg(windows)]
     if current != target {
-        crate::webview::check_storage_path(&target)?;
+        crate::webview::check_storage_path(&app, &target)?;
     }
     if paths::checked_config(&app)?.is_none() && paths::is_fresh(&current) {
         if target != current && !paths::is_fresh(&target) {
@@ -171,7 +171,7 @@ pub fn storage_backup(
     }
     let target = dest.join(format!("zhiti-backup-{}", paths::timestamp()));
     #[cfg(windows)]
-    crate::webview::check_storage_path(&target)?;
+    crate::webview::check_storage_path(&app, &target)?;
     fs::create_dir_all(&target).map_err(error)?;
 
     let db_path = target.join(paths::DB_FILE);

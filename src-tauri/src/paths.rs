@@ -34,28 +34,12 @@ struct StorageConfig {
     data_dir: String,
 }
 
-pub fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
-    #[cfg(debug_assertions)]
-    if dev_root().join(CONFIG_FILE).is_file() {
-        return Ok(dev_root().join(CONFIG_FILE));
-    }
-    let primary = app
+fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
         .path()
         .app_config_dir()
         .map_err(error)?
-        .join(CONFIG_FILE);
-    if primary.try_exists().map_err(error)? {
-        return Ok(primary);
-    }
-    let local = app
-        .path()
-        .app_local_data_dir()
-        .map_err(error)?
-        .join(CONFIG_FILE);
-    if local.try_exists().map_err(error)? {
-        return Ok(local);
-    }
-    Ok(primary)
+        .join(CONFIG_FILE))
 }
 
 pub fn checked_config(app: &AppHandle) -> Result<Option<PathBuf>, String> {
@@ -78,15 +62,7 @@ pub fn configured_dir(app: &AppHandle) -> Option<PathBuf> {
     checked_config(app).ok().flatten()
 }
 
-#[cfg(debug_assertions)]
-fn dev_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join(".zhiti")
-}
-
-// 只允许新库自动回退。无法读取目录时不能假设里面没有数据。
+// 仅允许新库在初始化失败时另选空目录。
 pub fn is_fresh(dir: &Path) -> bool {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -112,28 +88,29 @@ pub fn check_writable(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn select_data_dir(primary: PathBuf, fallback: PathBuf) -> PathBuf {
-    select_with_probe(primary, fallback, check_writable)
-}
-
-fn select_with_probe(
-    primary: PathBuf,
-    fallback: PathBuf,
-    probe: impl FnOnce(&Path) -> Result<(), String>,
-) -> PathBuf {
-    if !is_fresh(&primary) {
-        return primary;
+#[cfg(any(not(dev), test))]
+fn beside_executable(parent: &Path) -> PathBuf {
+    let legacy = parent.join("StudySI数据");
+    if legacy.is_dir() {
+        return legacy;
     }
-    if fallback.join(DB_FILE).is_file() || has_legacy_data(&fallback) || probe(&primary).is_err() {
-        return fallback;
-    }
-    primary
+    parent.join(DATA_DIR_NAME)
 }
 
 pub fn default_data_dir(app: &AppHandle) -> PathBuf {
+    // 开发题库独立于可清理的 Cargo 构建目录。
+    #[cfg(dev)]
+    if let Ok(local) = app.path().app_local_data_dir() {
+        return local.join(DATA_DIR_NAME);
+    }
+    #[cfg(not(dev))]
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            return beside_executable(parent);
+        }
+    }
     app.path()
-        .home_dir()
-        .or_else(|_| app.path().app_data_dir())
+        .app_data_dir()
         .map(|dir| dir.join(DATA_DIR_NAME))
         .unwrap_or_else(|_| PathBuf::from(DATA_DIR_NAME))
 }
@@ -153,26 +130,11 @@ pub fn resolve_dir(app: &AppHandle) -> PathBuf {
             return dir.clone();
         }
     }
-    let dir = resolve_dir_uncached(app);
+    let dir = configured_dir(app).unwrap_or_else(|| default_data_dir(app));
     if let Ok(mut cache) = DIR_CACHE.lock() {
         *cache = Some(dir.clone());
     }
     dir
-}
-
-fn resolve_dir_uncached(app: &AppHandle) -> PathBuf {
-    if let Some(dir) = configured_dir(app) {
-        return dir;
-    }
-    let primary = default_data_dir(app);
-    #[cfg(debug_assertions)]
-    let fallback = dev_root().join(DATA_DIR_NAME);
-    #[cfg(not(debug_assertions))]
-    let fallback = match app.path().app_local_data_dir() {
-        Ok(dir) => dir.join(DATA_DIR_NAME),
-        Err(_) => return primary,
-    };
-    select_data_dir(primary, fallback)
 }
 
 pub fn ensure_layout(dir: &Path) -> Result<(), String> {
@@ -189,27 +151,8 @@ pub fn write_config(app: &AppHandle, dir: &Path) -> Result<(), String> {
     };
     let text = serde_json::to_string_pretty(&config).map_err(error)?;
     let path = config_path(app)?;
-    #[cfg(debug_assertions)]
-    let path = if dir == dev_root().join(DATA_DIR_NAME) {
-        dev_root().join(CONFIG_FILE)
-    } else {
-        path
-    };
-    let save = |path: &Path| -> Result<(), String> {
-        fs::create_dir_all(path.parent().unwrap()).map_err(error)?;
-        write_text_atomic(path, &text)
-    };
-    if let Err(e) = save(&path) {
-        if path.try_exists().map_err(error)? {
-            return Err(format!("无法更新配置（{}）：{e}", path.display()));
-        }
-        let local = app
-            .path()
-            .app_local_data_dir()
-            .map_err(error)?
-            .join(CONFIG_FILE);
-        save(&local).map_err(|other| format!("无法保存目录配置：{e}；{other}"))?;
-    }
+    fs::create_dir_all(path.parent().unwrap()).map_err(error)?;
+    write_text_atomic(&path, &text)?;
     invalidate_dir_cache();
     Ok(())
 }
@@ -352,51 +295,27 @@ mod tests {
     }
 
     #[test]
-    fn denied_write_only_redirects_empty_libraries() {
+    fn defaults_beside_executable_and_recognizes_legacy_directory() {
         let temp = tempfile::tempdir().unwrap();
-        let primary = temp.path().join("primary");
-        let fallback = temp.path().join("local");
-        let select = || {
-            select_with_probe(
-                primary.clone(),
-                fallback.clone(),
-                |_| Err("拒绝访问".into()),
-            )
-        };
-        assert_eq!(select(), fallback);
-        ensure_layout(&primary).unwrap();
-        assert_eq!(select(), fallback);
-        fs::write(primary.join(MEDIA_DIR).join("image.png"), b"image").unwrap();
-        assert_eq!(select(), primary);
-        fs::write(primary.join(DB_FILE), b"existing").unwrap();
-        assert_eq!(select(), primary);
+        let install = temp.path();
+        assert_eq!(beside_executable(install), install.join("知题数据"));
+        let legacy = install.join("StudySI数据");
+        ensure_layout(&legacy).unwrap();
+        assert_eq!(beside_executable(install), legacy);
     }
 
     #[test]
-    fn fresh_install_uses_writable_primary_or_fallback() {
+    fn only_empty_libraries_allow_initial_directory_selection() {
         let temp = tempfile::tempdir().unwrap();
-        let primary = temp.path().join("home");
-        let fallback = temp.path().join("local");
-        assert_eq!(select_data_dir(primary.clone(), fallback.clone()), primary);
-        assert!(is_fresh(&primary));
-        fs::write(primary.join(DB_FILE), b"existing").unwrap();
-        assert!(!is_fresh(&primary));
+        let dir = temp.path().join("知题数据");
+        assert!(is_fresh(&dir));
+        check_writable(&dir).unwrap();
+        assert!(is_fresh(&dir));
+        fs::write(dir.join(MEDIA_DIR).join("image.png"), b"image").unwrap();
+        assert!(!is_fresh(&dir));
         let blocked = temp.path().join("blocked");
         fs::write(&blocked, b"file").unwrap();
         assert!(check_writable(&blocked.join("data")).is_err());
-    }
-
-    #[test]
-    fn fallback_preserves_existing_data() {
-        let temp = tempfile::tempdir().unwrap();
-        let primary = temp.path().join("home");
-        let fallback = temp.path().join("dev");
-        let select = || select_data_dir(primary.clone(), fallback.clone());
-        fs::create_dir_all(&fallback).unwrap();
-        fs::write(fallback.join(DB_FILE), b"db").unwrap();
-        assert_eq!(select(), fallback);
-        fs::create_dir_all(primary.join("papers")).unwrap();
-        assert_eq!(select(), primary);
     }
 
     #[test]

@@ -20,8 +20,13 @@ fn error(message: impl std::fmt::Display) -> String {
 }
 
 fn main() {
-    #[cfg(windows)]
-    webview::configure();
+    let context = tauri::generate_context!();
+    #[cfg(dev)]
+    let context = {
+        let mut context = context;
+        context.config_mut().identifier.push_str(".dev");
+        context
+    };
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -73,6 +78,6 @@ fn main() {
             mcp::mcp_set_port,
             mcp::mcp_regenerate_token
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

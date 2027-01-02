@@ -6,7 +6,7 @@
   <p>面向中小学教师的本地桌面端智能题库工具：把 PDF 试卷变成结构化、可检索、可编辑、可导出的数字题库。</p>
 
   <p>
-    <img alt="version" src="https://img.shields.io/badge/version-2.7.1-c0562e" />
+    <img alt="version" src="https://img.shields.io/badge/version-2.7.2-c0562e" />
     <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-4a4a4a" />
     <img alt="license" src="https://img.shields.io/badge/license-MIT-c0562e" />
   </p>
@@ -63,8 +63,11 @@
 ## 数据与隐私
 
 - 试卷、题目、设置与原始文件保存在本地。调用模型会把相关题目内容发送给所选服务商，连接的 Agent 可通过 MCP 读取题库内容。
-- 题库默认放在用户主目录的「知题数据」中。首次创建时若该目录不可写，Windows 安装版会尝试 `%LOCALAPPDATA%\com.studysi.zhiti\知题数据`，开发版会尝试项目下的 `.zhiti/知题数据`。在「设置 → 本地数据」中可查看实际位置、更改目录或备份。
-- Windows 的 WebView2 配置和缓存单独存放，优先使用程序旁的 `WebView2`（开发版为 `src-tauri/target/debug/WebView2`），不可写时使用用户主目录下的 `.zhiti/WebView2`。清理开发版缓存前先退出应用，再运行 `npm run clean:webview`。请勿删除项目的 `.zhiti` 目录。
+- 正式版默认使用可执行文件旁的「知题数据」，同级已有「StudySI数据」时沿用旧目录。已保存的目录配置优先，可在「设置 → 本地数据」中查看、更改或备份。
+- 开发版使用独立标识 `com.studysi.zhiti.dev`，题库、WebView2、MCP 配置和凭据与正式版分开。Windows 开发题库默认位于 `%LOCALAPPDATA%\com.studysi.zhiti.dev\知题数据`。首次使用开发版时需要单独配置模型密钥。
+- Windows 下运行 `npm run tauri dev` 时，Vite 按需编译界面，前端依赖缓存位于项目的 `node_modules/.vite`。Rust 开发构建默认使用项目旁的 `<项目目录名>-cargo-target`，也可用 `CARGO_TARGET_DIR` 指定。运行 `npm run build` 会生成前端发布文件 `dist`。
+- 新建题库时若默认目录不可写，可手动选择其他空目录。卸载或删除安装目录前，请先备份目录内的题库。
+- WebView2 配置和缓存由 Tauri 管理。退出开发版后，可通过 `npm run clean:webview` 清理开发版缓存，正式版缓存不受影响。
 - 目录结构：`zhiti.db`（元数据）、`media/`（题目与图形图片）、`files/`（原始 PDF/图片）、`backups/`（旧版本数据备份）。
 - AI API 密钥优先保存到系统凭据管理器（Windows Credential Manager / macOS Keychain），不写入题库数据库；设置中只保留凭据引用，界面只展示掩码。
 - MCP 服务只监听本机回环地址，访问需要令牌；关闭服务后外部无法连接。

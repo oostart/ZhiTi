@@ -6,6 +6,7 @@ import { APP_VERSION } from '../../../constants'
 
 /** 设置弹窗「关于」分区：版本信息与模型配置提示。 */
 
+const appId = import.meta.env.DEV ? 'com.studysi.zhiti.dev' : 'com.studysi.zhiti'
 const dbInfo = ref<DbInfo | null>(null)
 
 onMounted(async () => {
@@ -25,7 +26,9 @@ onMounted(async () => {
     <div class="about-row">
       <span>数据版本</span><strong>v{{ dbInfo?.schemaVersion ?? '—' }}</strong>
     </div>
-    <div class="about-row"><span>应用标识</span><strong>com.studysi.zhiti</strong></div>
+    <div class="about-row">
+      <span>应用标识</span><strong>{{ appId }}</strong>
+    </div>
     <div class="about-row"><span>模型接入</span><strong>OpenAI 兼容接口</strong></div>
 
     <div class="row">

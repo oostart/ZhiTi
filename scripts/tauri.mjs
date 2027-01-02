@@ -10,8 +10,13 @@ const args = process.argv.slice(2)
 let temp
 
 if (process.platform === 'win32') {
-  // MSVC 的 /Z7 会在 TEMP 中记录编译命令行；使用项目内短路径，避免系统临时目录异常导致 D8050。
-  const tempRoot = join(root, 'src-tauri', 'target', '.tmp')
+  // 工作区可能带有低完整性标签，导致产出的 EXE 无法写入 WebView2 默认目录。
+  // 仅更改开发构建产物位置，安装包仍使用 Tauri 的标准输出路径。
+  if (args.includes('dev') && !process.env.CARGO_TARGET_DIR) {
+    process.env.CARGO_TARGET_DIR = `${root}-cargo-target`
+  }
+  // MSVC 的 /Z7 会在 TEMP 中记录编译命令行，使用构建目录下的临时目录避免 D8050。
+  const tempRoot = join(process.env.CARGO_TARGET_DIR || join(root, 'src-tauri', 'target'), '.tmp')
   await mkdir(tempRoot, { recursive: true })
   temp = await mkdtemp(join(tempRoot, 'zhiti-'))
   process.env.TEMP = temp
