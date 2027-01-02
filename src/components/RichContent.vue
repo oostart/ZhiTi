@@ -341,7 +341,7 @@ watch(
   cursor: text;
 }
 .rich-view:hover {
-  border-color: var(--border-strong);
+  border-color: var(--zt-border-l4);
 }
 .rich-view.is-readonly {
   cursor: default;
@@ -369,7 +369,7 @@ watch(
 .rich-blocks--editing {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px dashed var(--border);
+  border-top: 1px dashed var(--zt-border-l3);
 }
 .rich-figure {
   width: 100%;
@@ -388,7 +388,7 @@ watch(
 }
 .rich-caption {
   margin-bottom: 2px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   font-size: 12px;
 }
 .rich-note {
@@ -417,7 +417,7 @@ watch(
   outline: none;
 }
 .rich-textarea:focus {
-  border-color: var(--border-strong);
+  border-color: var(--zt-border-l4);
   background: #fafbfe;
 }
 .rich-textarea::placeholder {

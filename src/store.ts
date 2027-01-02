@@ -36,7 +36,7 @@ export interface PendingAnswer {
 }
 
 /** 题库页的筛选/排序/分页状态：切换到别的页面再回来时原样恢复 */
-export interface BankViewState {
+interface BankViewState {
   keyword: string
   subject: string
   grade: string
@@ -49,7 +49,7 @@ export interface BankViewState {
   pageIndex: number
 }
 
-export function createBankViewState(): BankViewState {
+function createBankViewState(): BankViewState {
   return {
     keyword: '',
     subject: '',
@@ -64,7 +64,7 @@ export function createBankViewState(): BankViewState {
   }
 }
 
-export interface UiState {
+interface UiState {
   activePaperId: number | null
   activeQuestionId: number | null
   /** 从其他视图跳入题库后，需要自动打开的题目文档 id */
@@ -99,7 +99,7 @@ const defaultSettings: AppSettings = { ai: normalizeAiSettings(undefined) }
 const DETAIL_LIMIT = 8
 
 /** API 密钥的保存位置：系统凭据管理器 / 明文降级 / 未设置 */
-export type KeyStorage = 'unknown' | 'keyring' | 'plain' | 'none'
+type KeyStorage = 'unknown' | 'keyring' | 'plain' | 'none'
 
 export const security = reactive({ keyStorage: 'unknown' as KeyStorage })
 
@@ -195,7 +195,7 @@ function updateSummary(question: Question): void {
 }
 
 /** 「一键识别」批量任务状态：放在 store 中，切换视图后任务与进度仍然保留 */
-export interface BatchLayoutState {
+interface BatchLayoutState {
   running: boolean
   stopping: boolean
   current: string

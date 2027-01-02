@@ -9,11 +9,20 @@ mod secrets;
 mod source_files;
 mod storage_cmd;
 mod store;
+#[cfg(windows)]
+mod webview;
 mod window;
 
 use tauri::Manager;
 
+fn error(message: impl std::fmt::Display) -> String {
+    message.to_string()
+}
+
 fn main() {
+    #[cfg(windows)]
+    webview::configure();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(db::AppState::default())

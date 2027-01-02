@@ -120,7 +120,7 @@ onMounted(async () => {
   height: 32px;
   border-radius: var(--zt-radius-sm);
   background: var(--zt-bg-layer-2);
-  color: var(--accent);
+  color: var(--zt-state-business-primary);
 }
 
 .card-title {

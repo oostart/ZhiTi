@@ -49,7 +49,7 @@ async function backupAll(): Promise<void> {
     const target = await backupData(dir)
     toast('备份完成：' + target, 'success', 6000)
   } catch (error) {
-    toast('备份失败：' + ((error as Error).message || '未知错误'), 'error', 5200)
+    toast('备份失败：' + (error instanceof Error ? error.message : String(error)), 'error', 5200)
   } finally {
     backingUp.value = false
   }
@@ -96,7 +96,7 @@ async function applyDirChange() {
     await loadStorageInfo()
     toast('数据目录已切换到：' + info.dataDir, 'success', 4200)
   } catch (error) {
-    toast('切换数据目录失败：' + ((error as Error).message || '未知错误'), 'error', 5200)
+    toast('切换数据目录失败：' + (error instanceof Error ? error.message : String(error)), 'error', 5200)
   } finally {
     applyingDir.value = false
   }
@@ -138,7 +138,7 @@ onMounted(() => {
     </div>
     <p class="hint">数据仅保存在本机，备份直接复制该文件夹。</p>
 
-    <div class="row">
+    <div class="row row-separated">
       <div class="row-main">
         <div class="row-title">数据存放目录</div>
         <div class="hint">题库、原始试卷文件与设置都保存在这里</div>
@@ -150,7 +150,7 @@ onMounted(() => {
     </div>
     <div class="dir-box">{{ dataDir || '—' }}</div>
 
-    <div class="row">
+    <div class="row row-separated">
       <div class="row-main">
         <div class="row-title">备份与清理</div>
         <div class="hint">导出备份，或清理不再使用的图片</div>
@@ -169,7 +169,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="row">
+    <div class="row row-separated">
       <div class="row-main">
         <div class="row-title">清空题库数据</div>
         <div class="hint">删除全部试卷，题目和知识点（谨慎使用）</div>
@@ -213,12 +213,9 @@ onMounted(() => {
   </div>
 </template>
 
-<style scoped>
-.section {
-  display: flex;
-  flex-direction: column;
-}
+<style scoped src="./section.css"></style>
 
+<style scoped>
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -252,57 +249,7 @@ onMounted(() => {
   color: var(--zt-label-tertiary);
 }
 
-.hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--zt-label-tertiary);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
-  border-top: var(--zt-hairline) solid var(--zt-border-l2);
-}
-
-.row:first-of-type {
-  margin-top: 12px;
-}
-
-.row-main {
-  min-width: 0;
-}
-
-.row-title {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.5;
-  color: var(--zt-label-primary);
-}
-
-.row-actions {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
 .dir-box {
-  margin-bottom: 12px;
-  padding: 9px 11px;
-  border: var(--zt-hairline) solid var(--zt-border-l3);
-  background: var(--zt-bg-module-platform);
-  border-radius: var(--zt-radius-sm);
-  font-family: var(--zt-font-code);
-  font-size: 11.5px;
-  color: var(--zt-label-secondary);
   line-height: 1.6;
-  word-break: break-all;
-}
-
-.spin {
-  animation: spin 0.8s linear infinite;
 }
 </style>

@@ -10,14 +10,14 @@ import type { AiModel, AiProtocol } from './types'
  */
 
 /** 对话请求体；字段由协议映射到各自的线上写法。 */
-export interface ProtocolChatInput {
+interface ProtocolChatInput {
   model: string
   messages: unknown[]
   temperature: number
   maxTokens: number
 }
 
-export interface AiProtocolAdapter {
+interface AiProtocolAdapter {
   id: AiProtocol
   /** 设置页展示的协议名。 */
   label: string

@@ -44,7 +44,7 @@ const shortcuts: { keys: string[]; label: string }[] = [
   gap: 14px;
   padding: 7px 10px;
   border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--zt-bg-module-platform);
 }
 .shortcut-keys {
   display: flex;
@@ -53,6 +53,6 @@ const shortcuts: { keys: string[]; label: string }[] = [
 }
 .shortcut-label {
   font-size: 12.5px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 </style>

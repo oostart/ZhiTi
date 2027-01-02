@@ -724,7 +724,7 @@ const description = computed(() =>
   transform: translateY(-50%);
   border: 0;
   background: transparent;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   padding: 4px;
   border-radius: 5px;
   display: grid;
@@ -736,10 +736,10 @@ const description = computed(() =>
 .key-status {
   margin-top: 5px;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
 }
 .key-status.warning {
-  color: var(--warning);
+  color: var(--zt-state-warn);
 }
 .key-actions {
   display: flex;
@@ -801,7 +801,7 @@ const description = computed(() =>
   flex-direction: column;
   gap: 4px;
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
 }
 .mini-field .input {
   width: 130px;
@@ -816,7 +816,7 @@ const description = computed(() =>
   align-items: center;
   gap: 5px;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 .add-model {
   margin-top: 8px;
@@ -841,7 +841,7 @@ const description = computed(() =>
   align-items: center;
   gap: 6px;
   margin: 8px 0;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
 }
 .candidate-list {
   max-height: 180px;
@@ -876,7 +876,7 @@ const description = computed(() =>
   line-height: 1.5;
 }
 .test-result.ok {
-  color: var(--success);
+  color: var(--zt-state-success);
 }
 .test-result.err {
   color: var(--zt-state-error);
@@ -886,8 +886,5 @@ const description = computed(() =>
   font-size: 12px;
   color: var(--zt-state-warn-label);
   line-height: 1.6;
-}
-.spin {
-  animation: spin 0.8s linear infinite;
 }
 </style>

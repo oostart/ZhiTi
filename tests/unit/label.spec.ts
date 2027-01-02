@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { UNKNOWN_SUBJECT, answerTag, questionTag, subjectName } from '../../src/utils/label'
+import { UNKNOWN_SUBJECT, answerTag, questionTag, subjectName, formatDate } from '../../src/utils/label'
 
 describe('label', () => {
+  it('按本地日期显示，缺失或无效时显示占位符', () => {
+    expect(formatDate(new Date(2026, 1, 3, 0, 1).toISOString())).toBe('2026-02-03')
+    expect(formatDate('')).toBe('—')
+    expect(formatDate('invalid')).toBe('—')
+  })
+
   it('学科为空时回退为未设学科', () => {
     expect(subjectName('')).toBe(UNKNOWN_SUBJECT)
     expect(subjectName('   ')).toBe(UNKNOWN_SUBJECT)

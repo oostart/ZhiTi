@@ -2,6 +2,7 @@ pub(crate) mod export;
 pub mod server;
 pub mod tools;
 
+use crate::error;
 use std::fs;
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener as StdTcpListener};
 use std::path::PathBuf;
@@ -67,10 +68,6 @@ struct Server {
 pub struct McpState {
     server: Mutex<Option<Server>>,
     error: Mutex<String>,
-}
-
-fn error(message: impl std::fmt::Display) -> String {
-    message.to_string()
 }
 
 fn new_token() -> String {

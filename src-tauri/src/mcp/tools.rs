@@ -1,3 +1,4 @@
+use crate::error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -10,6 +11,7 @@ use crate::db::{self, AppState};
 use crate::media;
 use crate::paths;
 use crate::source_files;
+use crate::store;
 
 /// 写入类工具成功后通知前端刷新题库。
 pub const CHANGED_EVENT: &str = "mcp:changed";
@@ -22,10 +24,6 @@ pub struct Tool {
     pub name: &'static str,
     pub description: &'static str,
     pub schema: Value,
-}
-
-fn error(message: impl std::fmt::Display) -> String {
-    message.to_string()
 }
 
 // ---------- 工具清单 ----------
@@ -334,55 +332,12 @@ fn notify_changed(app: &AppHandle, tool: &str) {
 
 // ---------- 试卷 ----------
 
-fn paper_value(conn: &Connection, id: i64) -> Result<Option<Value>, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, title, year, subject, grade, created_at, page_count, source_name, source_type
-             FROM papers WHERE id = ?1",
-        )
-        .map_err(error)?;
-    let mut rows = stmt
-        .query_map(params![id], |row| {
-            Ok(json!({
-                "id": row.get::<_, i64>(0)?,
-                "title": row.get::<_, String>(1)?,
-                "year": row.get::<_, i64>(2)?,
-                "subject": row.get::<_, String>(3)?,
-                "grade": row.get::<_, String>(4)?,
-                "createdAt": row.get::<_, String>(5)?,
-                "pageCount": row.get::<_, i64>(6)?,
-                "sourceName": row.get::<_, Option<String>>(7)?,
-                "sourceType": row.get::<_, String>(8)?
-            }))
-        })
-        .map_err(error)?;
-    rows.next().transpose().map_err(error)
-}
-
-fn list_papers(conn: &Connection) -> Result<Value, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, title, year, subject, grade, created_at, page_count, source_name, source_type
-             FROM papers ORDER BY created_at DESC, id DESC",
-        )
-        .map_err(error)?;
-    let rows = stmt
-        .query_map([], |row| {
-            Ok(json!({
-                "id": row.get::<_, i64>(0)?,
-                "title": row.get::<_, String>(1)?,
-                "year": row.get::<_, i64>(2)?,
-                "subject": row.get::<_, String>(3)?,
-                "grade": row.get::<_, String>(4)?,
-                "createdAt": row.get::<_, String>(5)?,
-                "pageCount": row.get::<_, i64>(6)?,
-                "sourceName": row.get::<_, Option<String>>(7)?,
-                "sourceType": row.get::<_, String>(8)?
-            }))
-        })
-        .map_err(error)?;
-    let papers = rows.collect::<Result<Vec<_>, _>>().map_err(error)?;
-    Ok(Value::Array(papers))
+fn paper_json(paper: store::Paper) -> Value {
+    json!({
+        "id": paper.id, "title": paper.title, "year": paper.year,
+        "subject": paper.subject, "grade": paper.grade, "createdAt": paper.created_at,
+        "pageCount": paper.page_count, "sourceName": paper.source_name, "sourceType": paper.source_type
+    })
 }
 
 fn paper_file_path(app: &AppHandle, id: i64) -> String {
@@ -518,146 +473,9 @@ fn load_question(conn: &Connection, id: i64) -> Result<Option<Map<String, Value>
     rows.next().transpose().map_err(error)
 }
 
-/// 与前端 `question_save` 相同的落库规则：难度夹到 1~5、图片键校验、新题自动排到末尾。
-fn write_question(conn: &mut Connection, value: &Map<String, Value>) -> Result<i64, String> {
-    let id = value.get("id").and_then(Value::as_i64).unwrap_or(0);
-    let paper_id = value.get("paper_id").and_then(Value::as_i64);
-    let regions = value
-        .get("regions")
-        .cloned()
-        .unwrap_or_else(|| json!([]))
-        .to_string();
-    let text = value
-        .get("text")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    let answer = value
-        .get("answer")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    let answer_blocks = value
-        .get("answer_blocks")
-        .filter(|item| !item.is_null())
-        .map(Value::to_string);
-    let difficulty = value
-        .get("difficulty")
-        .and_then(Value::as_i64)
-        .unwrap_or(1)
-        .clamp(1, 5);
-    let question_type = value
-        .get("question_type")
-        .and_then(Value::as_str)
-        .unwrap_or("其他")
-        .to_string();
-    let created_at = value
-        .get("created_at")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    let knowledge = value
-        .get("knowledge")
-        .cloned()
-        .unwrap_or_else(|| json!([]))
-        .to_string();
-    let analysis = value
-        .get("analysis")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    let content = value
-        .get("content")
-        .filter(|item| !item.is_null())
-        .map(Value::to_string);
-    let has_content = content
-        .as_deref()
-        .map(db::content_has_effective_nodes)
-        .unwrap_or(false);
-    let image_key = value
-        .get("image_key")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    let answer_image_key = value
-        .get("answer_image_key")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-
-    for key in [&image_key, &answer_image_key].into_iter().flatten() {
-        if !media::is_valid_key(key) {
-            return Err("非法的图片标识".to_string());
-        }
-    }
-
-    let mut order = value.get("order").and_then(Value::as_i64).unwrap_or(0);
-
-    if id > 0 {
-        let changed = conn
-            .execute(
-                "UPDATE questions SET paper_id = ?1, regions = ?2, text = ?3, answer = ?4,
-                 answer_blocks = ?5, difficulty = ?6, question_type = ?7, created_at = ?8,
-                 \"order\" = ?9, knowledge = ?10, analysis = ?11, content = ?12,
-                 has_content = ?13, image_key = ?14, answer_image_key = ?15 WHERE id = ?16",
-                params![
-                    paper_id,
-                    regions,
-                    text,
-                    answer,
-                    answer_blocks,
-                    difficulty,
-                    question_type,
-                    created_at,
-                    order,
-                    knowledge,
-                    analysis,
-                    content,
-                    has_content as i64,
-                    image_key,
-                    answer_image_key,
-                    id
-                ],
-            )
-            .map_err(error)?;
-        if changed == 0 {
-            return Err("题目不存在".to_string());
-        }
-        return Ok(id);
-    }
-
-    if order <= 0 {
-        order = conn
-            .query_row(
-                "SELECT COALESCE(MAX(\"order\"), 0) + 1 FROM questions",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(error)?;
-    }
-    conn.execute(
-        "INSERT INTO questions(paper_id, regions, text, answer, answer_blocks, difficulty,
-         question_type, created_at, \"order\", knowledge, analysis, content, has_content,
-         image_key, answer_image_key)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-        params![
-            paper_id,
-            regions,
-            text,
-            answer,
-            answer_blocks,
-            difficulty,
-            question_type,
-            created_at,
-            order,
-            knowledge,
-            analysis,
-            content,
-            has_content as i64,
-            image_key,
-            answer_image_key
-        ],
-    )
-    .map_err(error)?;
-    Ok(conn.last_insert_rowid())
+// MCP 的缺省难度为 1，桌面端为 3。
+fn write_question(conn: &Connection, value: Map<String, Value>) -> Result<i64, String> {
+    store::write_question(conn, &Value::Object(value), 1)
 }
 
 fn create_question(app: &AppHandle, args: &Value) -> Result<Value, String> {
@@ -710,7 +528,7 @@ fn create_question(app: &AppHandle, args: &Value) -> Result<Value, String> {
     value.insert("image_key".into(), json!(image_key));
     value.insert("answer_image_key".into(), Value::Null);
 
-    let id = with_conn(app, |conn| write_question(conn, &value))?;
+    let id = with_conn(app, |conn| write_question(conn, value))?;
     Ok(json!({ "questionId": id, "imageKey": image_key }))
 }
 
@@ -751,7 +569,7 @@ fn update_question(app: &AppHandle, args: &Value) -> Result<Value, String> {
         if let Some(regions) = args.get("regions") {
             value.insert("regions".into(), regions.clone());
         }
-        write_question(conn, &value)
+        write_question(conn, value)
     })?;
     Ok(json!({ "questionId": id, "updated": true }))
 }
@@ -1014,7 +832,7 @@ fn set_content(app: &AppHandle, args: &Value) -> Result<Value, String> {
         let mut value = load_question(conn, id)?.ok_or_else(|| "题目不存在".to_string())?;
         value.insert("content".into(), doc.clone());
         value.insert("text".into(), json!(text));
-        write_question(conn, &value)
+        write_question(conn, value)
     })?;
 
     Ok(json!({ "questionId": id, "text": text, "content": doc }))
@@ -1046,18 +864,7 @@ fn upsert_knowledge(app: &AppHandle, args: &Value) -> Result<Value, String> {
     let parent_id = args.get("parentId").and_then(Value::as_i64);
 
     let id = with_conn(app, |conn| {
-        conn.execute(
-            "INSERT INTO knowledge(name, parent_id, subject) VALUES (?1, ?2, ?3)
-             ON CONFLICT(name, subject) DO UPDATE SET parent_id = excluded.parent_id",
-            params![name, parent_id, subject],
-        )
-        .map_err(error)?;
-        conn.query_row(
-            "SELECT id FROM knowledge WHERE name = ?1 AND subject = ?2",
-            params![name, subject],
-            |row| row.get::<_, i64>(0),
-        )
-        .map_err(error)
+        store::upsert_knowledge(conn, &name, &subject, parent_id)
     })?;
 
     Ok(json!({ "id": id, "name": name, "subject": subject }))
@@ -1067,11 +874,19 @@ fn upsert_knowledge(app: &AppHandle, args: &Value) -> Result<Value, String> {
 
 pub fn call(app: &AppHandle, name: &str, args: &Value) -> Result<Value, String> {
     let result = match name {
-        "library_stats" => with_conn(app, |conn| crate::store::data_counts(conn)),
-        "paper_list" => with_conn(app, |conn| list_papers(conn)),
+        "library_stats" => with_conn(app, |conn| store::data_counts(conn)),
+        "paper_list" => with_conn(app, |conn| {
+            Ok(Value::Array(
+                store::list_papers(conn)?
+                    .into_iter()
+                    .map(paper_json)
+                    .collect(),
+            ))
+        }),
         "paper_get" => {
             let id = arg_i64(args, "paperId")?;
-            let paper = with_conn(app, |conn| paper_value(conn, id))?
+            let paper = with_conn(app, |conn| store::get_paper(conn, id))?
+                .map(paper_json)
                 .ok_or_else(|| "试卷不存在".to_string())?;
             let question_count = with_conn(app, |conn| {
                 conn.query_row(
@@ -1180,6 +995,26 @@ mod tests {
         assert_eq!(sniff_source_type(b"%PDF-1.7"), Some("pdf"));
         assert_eq!(sniff_source_type(b"\x89PNG\r\n\x1a\nrest"), Some("image"));
         assert_eq!(sniff_source_type(b"PK\x03\x04docx"), None);
+    }
+
+    #[test]
+    fn paper_queries_keep_legacy_sources_and_mcp_names() {
+        let conn = Connection::open_in_memory().unwrap();
+        db::ensure_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO papers(id, title, year, subject, grade, created_at, page_count, source_name, source_type)
+             VALUES (1, '旧卷', 2025, '数学', '六', '2025', 4, NULL, 'docx'),
+                    (2, '新卷', 2026, '数学', '六', '2026', 1, 'test.pdf', 'pdf')", []
+        ).unwrap();
+        let papers = store::list_papers(&conn).unwrap();
+        assert_eq!(papers[0].id, 2);
+        let old = store::get_paper(&conn, 1).unwrap().unwrap();
+        assert_eq!(papers[1].source_type, old.source_type);
+        assert_eq!(
+            paper_json(old),
+            json!({"id":1,"title":"旧卷","year":2025,"subject":"数学","grade":"六","createdAt":"2025","pageCount":4,"sourceName":null,"sourceType":"docx"})
+        );
+        assert!(store::get_paper(&conn, 3).unwrap().is_none());
     }
 
     #[test]

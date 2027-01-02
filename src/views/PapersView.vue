@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FileText, Pencil, Plus, Scissors, Search, Trash2, X } from 'lucide-vue-next'
 import AppModal from '../components/AppModal.vue'
@@ -7,7 +7,7 @@ import ImportDialog from '../components/papers/ImportDialog.vue'
 import { deletePaper, knowledgeNames, questionCountByPaper, state, ui, updatePaper } from '../store'
 import { disposePaperSource } from '../utils/source'
 import { toast } from '../composables/toast'
-import { subjectName } from '../utils/label'
+import { subjectName, formatDate } from '../utils/label'
 import type { Paper } from '../types'
 
 const route = useRoute()
@@ -41,12 +41,6 @@ const totalKnowledge = computed(() => knowledgeNames.value.size)
 
 function questionCount(paperId: number): number {
   return questionCountByPaper.value.get(paperId) ?? 0
-}
-
-function formatDate(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 /** 旧数据里可能留着已下线的 Word 试卷：标签照旧显示，方便找到并删除 */
@@ -128,12 +122,9 @@ watch(
   () => route.query.import,
   (value) => {
     if (value === '1') importOpen.value = true
-  }
+  },
+  { immediate: true }
 )
-
-onMounted(() => {
-  if (route.query.import === '1') importOpen.value = true
-})
 </script>
 
 <template>
@@ -294,18 +285,18 @@ onMounted(() => {
   padding: 5px 10px;
   border-radius: 8px;
   background: #fff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
 }
 .stat-chip strong {
-  color: var(--text);
+  color: var(--zt-label-primary);
   margin-left: 2px;
 }
 .papers-empty {
   min-height: 320px;
   background: #fff;
-  border: 1px dashed var(--border-strong);
+  border: 1px dashed var(--zt-border-l4);
   border-radius: 14px;
 }
 .paper-grid {
@@ -317,7 +308,7 @@ onMounted(() => {
 }
 .paper-card {
   background: #fff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 14px;
   overflow: hidden;
   display: flex;
@@ -327,7 +318,7 @@ onMounted(() => {
     transform 0.18s;
 }
 .paper-card:hover {
-  box-shadow: var(--shadow);
+  box-shadow: var(--zt-shadow-raised);
   transform: translateY(-1px);
 }
 .paper-body {
@@ -347,10 +338,10 @@ onMounted(() => {
   margin-top: 1px;
   padding: 1px 6px;
   border-radius: 5px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   font-size: 10.5px;
   line-height: 1.5;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
   background: #f4f5fa;
 }
 .paper-type.is-pdf {
@@ -384,7 +375,7 @@ onMounted(() => {
 }
 .paper-meta {
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -393,10 +384,10 @@ onMounted(() => {
   display: flex;
   gap: 12px;
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
 }
 .stat-inline strong {
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 .paper-actions {
   display: flex;
@@ -405,7 +396,7 @@ onMounted(() => {
   gap: 3px;
   margin-top: auto;
   padding-top: 8px;
-  border-top: 1px dashed var(--border);
+  border-top: 1px dashed var(--zt-border-l3);
 }
 /* 编辑/删除图标按钮收窄，保证按钮始终一行 */
 .paper-actions .btn-icon {

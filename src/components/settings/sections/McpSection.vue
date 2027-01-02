@@ -93,7 +93,7 @@ onMounted(() => {
       开启后，你的 agent 可以直接读写本机题库：导入试卷、切题、写入识别结果。识别由 agent 自己完成，知题只负责落盘。
     </p>
 
-    <div class="row">
+    <div class="row row-separated">
       <div class="row-main">
         <div class="row-title">MCP 服务</div>
         <div class="hint">仅监听本机 127.0.0.1，需保持知题运行</div>
@@ -108,7 +108,7 @@ onMounted(() => {
     </div>
     <div v-if="status?.error" class="error-line">{{ status.error }}</div>
 
-    <div class="row">
+    <div class="row row-separated">
       <div class="row-main">
         <div class="row-title">端点与令牌</div>
         <div class="hint">把端点和令牌交给你的 agent</div>
@@ -128,7 +128,7 @@ onMounted(() => {
       <div>令牌：{{ maskedToken }}</div>
     </div>
 
-    <div class="row">
+    <div class="row row-separated">
       <div class="row-main">
         <div class="row-title">安装提示词</div>
         <div class="hint">复制后粘贴给你的 agent，它会自行完成安装与连接</div>
@@ -173,48 +173,11 @@ onMounted(() => {
   </div>
 </template>
 
+<style scoped src="./section.css"></style>
+
 <style scoped>
-.section {
-  display: flex;
-  flex-direction: column;
-}
-
-.hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--zt-label-tertiary);
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
-  border-top: var(--zt-hairline) solid var(--zt-border-l2);
-}
-
-.row:first-of-type {
-  margin-top: 12px;
-}
-
-.row-main {
-  min-width: 0;
-}
-
-.row-title {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.5;
-  color: var(--zt-label-primary);
-}
-
 .row-actions {
-  display: flex;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
 }
 
 .state {
@@ -233,16 +196,7 @@ onMounted(() => {
 }
 
 .dir-box {
-  margin-bottom: 12px;
-  padding: 9px 11px;
-  border: var(--zt-hairline) solid var(--zt-border-l3);
-  background: var(--zt-bg-module-platform);
-  border-radius: var(--zt-radius-sm);
-  font-family: var(--zt-font-code);
-  font-size: 11.5px;
-  color: var(--zt-label-secondary);
   line-height: 1.8;
-  word-break: break-all;
 }
 
 .tools-block {
@@ -274,22 +228,5 @@ onMounted(() => {
 .tool-summary {
   min-width: 0;
   color: var(--zt-label-tertiary);
-}
-
-.tips-block {
-  padding-top: 12px;
-  border-top: var(--zt-hairline) solid var(--zt-border-l2);
-}
-
-.tips {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  color: var(--zt-label-secondary);
-  font-size: 12.5px;
-  line-height: 1.9;
-}
-
-.spin {
-  animation: spin 0.8s linear infinite;
 }
 </style>

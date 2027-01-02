@@ -1,3 +1,4 @@
+use crate::error;
 use rusqlite::{params, Connection, Row};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -6,10 +7,6 @@ use tauri::{AppHandle, State};
 use crate::db::{self, AppState};
 use crate::media;
 use crate::source_files;
-
-fn error(message: impl std::fmt::Display) -> String {
-    message.to_string()
-}
 
 #[derive(Debug, Serialize)]
 pub struct Paper {
@@ -102,27 +99,44 @@ pub fn papers_list(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<Pap
     db::ensure_ready(&app, &state)?;
     let guard = db::lock_mut(&state)?;
     let conn = db::connection_ref(&guard)?;
+    list_papers(conn)
+}
+
+const PAPER_COLUMNS: &str =
+    "id, title, year, subject, grade, created_at, page_count, source_name, source_type";
+
+fn paper_from_row(row: &Row<'_>) -> rusqlite::Result<Paper> {
+    Ok(Paper {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        year: row.get(2)?,
+        subject: row.get(3)?,
+        grade: row.get(4)?,
+        created_at: row.get(5)?,
+        page_count: row.get(6)?,
+        source_name: row.get(7)?,
+        source_type: row.get(8)?,
+    })
+}
+
+pub(crate) fn get_paper(conn: &Connection, id: i64) -> Result<Option<Paper>, String> {
+    use rusqlite::OptionalExtension;
+    conn.query_row(
+        &format!("SELECT {PAPER_COLUMNS} FROM papers WHERE id = ?1"),
+        [id],
+        paper_from_row,
+    )
+    .optional()
+    .map_err(error)
+}
+
+pub(crate) fn list_papers(conn: &Connection) -> Result<Vec<Paper>, String> {
     let mut stmt = conn
-        .prepare(
-            "SELECT id, title, year, subject, grade, created_at, page_count, source_name, source_type
-             FROM papers ORDER BY created_at DESC, id DESC",
-        )
+        .prepare(&format!(
+            "SELECT {PAPER_COLUMNS} FROM papers ORDER BY created_at DESC, id DESC"
+        ))
         .map_err(error)?;
-    let rows = stmt
-        .query_map([], |row| {
-            Ok(Paper {
-                id: row.get(0)?,
-                title: row.get(1)?,
-                year: row.get(2)?,
-                subject: row.get(3)?,
-                grade: row.get(4)?,
-                created_at: row.get(5)?,
-                page_count: row.get(6)?,
-                source_name: row.get(7)?,
-                source_type: row.get(8)?,
-            })
-        })
-        .map_err(error)?;
+    let rows = stmt.query_map([], paper_from_row).map_err(error)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(error)
 }
 
@@ -282,6 +296,16 @@ pub fn question_save(
     let conn = db::connection_mut(&mut guard)?;
     let tx = conn.transaction().map_err(error)?;
 
+    let id = write_question(&tx, &value, 3)?;
+    tx.commit().map_err(error)?;
+    Ok(id)
+}
+
+pub(crate) fn write_question(
+    conn: &Connection,
+    value: &Value,
+    default_difficulty: i64,
+) -> Result<i64, String> {
     let id = value.get("id").and_then(Value::as_i64).unwrap_or(0);
     let paper_id = value.get("paper_id").and_then(Value::as_i64);
     let regions = value
@@ -299,11 +323,11 @@ pub fn question_save(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let answer_blocks = optional_json_text(&value, "answer_blocks");
+    let answer_blocks = optional_json_text(value, "answer_blocks");
     let difficulty = value
         .get("difficulty")
         .and_then(Value::as_i64)
-        .unwrap_or(3)
+        .unwrap_or(default_difficulty)
         .clamp(1, 5);
     let question_type = value
         .get("question_type")
@@ -325,7 +349,7 @@ pub fn question_save(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let content = optional_json_text(&value, "content");
+    let content = optional_json_text(value, "content");
     let has_content = content
         .as_deref()
         .map(db::content_has_effective_nodes)
@@ -348,7 +372,7 @@ pub fn question_save(
     let mut order = value.get("order").and_then(Value::as_i64).unwrap_or(0);
 
     if id > 0 {
-        let changed = tx
+        let changed = conn
             .execute(
                 "UPDATE questions SET paper_id = ?1, regions = ?2, text = ?3, answer = ?4,
                  answer_blocks = ?5, difficulty = ?6, question_type = ?7, created_at = ?8,
@@ -377,11 +401,10 @@ pub fn question_save(
         if changed == 0 {
             return Err("题目不存在".to_string());
         }
-        tx.commit().map_err(error)?;
         Ok(id)
     } else {
         if order <= 0 {
-            order = tx
+            order = conn
                 .query_row(
                     "SELECT COALESCE(MAX(\"order\"), 0) + 1 FROM questions",
                     [],
@@ -389,7 +412,7 @@ pub fn question_save(
                 )
                 .map_err(error)?;
         }
-        tx.execute(
+        conn.execute(
             "INSERT INTO questions(paper_id, regions, text, answer, answer_blocks, difficulty,
              question_type, created_at, \"order\", knowledge, analysis, content, has_content,
              image_key, answer_image_key)
@@ -413,8 +436,7 @@ pub fn question_save(
             ],
         )
         .map_err(error)?;
-        let id = tx.last_insert_rowid();
-        tx.commit().map_err(error)?;
+        let id = conn.last_insert_rowid();
         Ok(id)
     }
 }
@@ -500,6 +522,15 @@ pub fn knowledge_save(
         .to_string();
     let parent_id = value.get("parent_id").and_then(Value::as_i64);
 
+    upsert_knowledge(conn, &name, &subject, parent_id)
+}
+
+pub(crate) fn upsert_knowledge(
+    conn: &Connection,
+    name: &str,
+    subject: &str,
+    parent_id: Option<i64>,
+) -> Result<i64, String> {
     conn.execute(
         "INSERT INTO knowledge(name, parent_id, subject) VALUES (?1, ?2, ?3)
          ON CONFLICT(name, subject) DO UPDATE SET parent_id = excluded.parent_id",
@@ -639,6 +670,34 @@ mod tests {
     }
 
     #[test]
+    fn question_writes_keep_defaults_order_and_validation() {
+        let conn = setup();
+        for (order, default) in [(1, 3), (2, 1)] {
+            let id = write_question(&conn, &json!({}), default).unwrap();
+            let saved: (i64, i64) = conn
+                .query_row(
+                    r#"SELECT difficulty, "order" FROM questions WHERE id = ?1"#,
+                    [id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(saved, (default, order));
+            let update = json!({"id":id, "difficulty":8, "order":order, "text":"更新"});
+            assert_eq!(write_question(&conn, &update, default).unwrap(), id);
+            let difficulty: i64 = conn
+                .query_row(
+                    "SELECT difficulty FROM questions WHERE id = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(difficulty, 5);
+        }
+        assert!(write_question(&conn, &json!({"id":999}), 3).is_err());
+        assert!(write_question(&conn, &json!({"image_key":"../invalid"}), 3).is_err());
+    }
+
+    #[test]
     fn parses_question_rows_with_defaults() {
         let conn = setup();
         conn.execute(
@@ -683,18 +742,19 @@ mod tests {
     #[test]
     fn upserts_knowledge_by_name_and_subject() {
         let conn = setup();
-        conn.execute(
-            "INSERT INTO knowledge(name, subject) VALUES ('力学', '物理')
-             ON CONFLICT(name, subject) DO UPDATE SET parent_id = excluded.parent_id",
-            [],
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO knowledge(name, parent_id, subject) VALUES ('力学', 3, '物理')
-             ON CONFLICT(name, subject) DO UPDATE SET parent_id = excluded.parent_id",
-            [],
-        )
-        .unwrap();
+        let id = upsert_knowledge(&conn, "力学", "物理", None).unwrap();
+        assert_eq!(
+            upsert_knowledge(&conn, "力学", "物理", Some(3)).unwrap(),
+            id
+        );
+        let parent: i64 = conn
+            .query_row(
+                "SELECT parent_id FROM knowledge WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(parent, 3);
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM knowledge", [], |row| row.get(0))
             .unwrap();

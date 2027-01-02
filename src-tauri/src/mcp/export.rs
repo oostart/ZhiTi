@@ -1,4 +1,5 @@
 use super::tools::Tool;
+use crate::error;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -58,10 +59,6 @@ struct Filters {
     has_content: Option<bool>,
     limit: Option<i64>,
     offset: i64,
-}
-
-fn error(e: impl std::fmt::Display) -> String {
-    e.to_string()
 }
 
 pub fn candidates(conn: &Connection, args: &Value) -> Result<Value, String> {

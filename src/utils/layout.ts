@@ -1,5 +1,4 @@
-import katex from 'katex'
-import 'katex/contrib/mhchem'
+import { isValidLatex } from './latex'
 import type { AiRoute, AnswerBlock, ContentDoc, ContentNode } from '../types'
 import { chat, type ChatMessage } from '../ai'
 import { docToPlainText } from './contentDoc'
@@ -9,21 +8,21 @@ import { mergeContinuationLines } from './reflow'
 export type LayoutAlign = 'left' | 'center' | 'right'
 export type LayoutSize = 'large' | 'normal' | 'small'
 
-export interface LayoutStyle {
+interface LayoutStyle {
   align: LayoutAlign
   indent: number
   size: LayoutSize
   gapBefore: number
 }
 
-export type LayoutRun = { type: 'text'; text: string } | { type: 'math'; latex: string; display?: boolean }
+type LayoutRun = { type: 'text'; text: string } | { type: 'math'; latex: string; display?: boolean }
 
-export type LayoutBlock =
+type LayoutBlock =
   | ({ type: 'paragraph'; runs: LayoutRun[] } & LayoutStyle)
   | ({ type: 'math'; latex: string; display: boolean } & LayoutStyle)
   | ({ type: 'image'; bbox: [number, number, number, number] | null; width: number } & LayoutStyle)
 
-export interface LayoutResult {
+interface LayoutResult {
   content: ContentDoc
   text: string
   warnings: string[]
@@ -205,7 +204,7 @@ export async function recognizeQuestionLayout(route: AiRoute, imageDataUrl: stri
   }
 }
 
-export interface AnswerLayoutResult {
+interface AnswerLayoutResult {
   blocks: AnswerBlock[]
   text: string
   figureCount: number
@@ -298,7 +297,7 @@ function stripAnswerLabel(text: string): string {
 }
 
 /** 由块结构派生纯文本（用于导出、搜索与旧数据兜底），图片以 [图片] 占位 */
-export function answerBlocksToText(blocks: AnswerBlock[]): string {
+function answerBlocksToText(blocks: AnswerBlock[]): string {
   return blocks
     .map((block) => (block.type === 'text' ? block.text : '[图片]'))
     .join('\n')
@@ -574,15 +573,6 @@ async function cropFigure(dataUrl: string, bbox: [number, number, number, number
   ctx.fillRect(0, 0, width, height)
   ctx.drawImage(image, sx, sy, sw, sh, 0, 0, width, height)
   return canvas.toDataURL('image/jpeg', 0.92)
-}
-
-function isValidLatex(latex: string, display: boolean): boolean {
-  try {
-    katex.renderToString(latex, { displayMode: display, throwOnError: true, strict: 'ignore', trust: false })
-    return true
-  } catch {
-    return false
-  }
 }
 
 async function buildContentDoc(

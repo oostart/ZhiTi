@@ -44,7 +44,7 @@ import { requestStopBatchRecognition, startBatchRecognition } from '../utils/bat
 import { mergeContinuationLines } from '../utils/reflow'
 import { isTypingTarget } from '../utils/dom'
 import { renderMathText } from '../utils/mathText'
-import { questionTag, subjectName } from '../utils/label'
+import { questionTag, subjectName, formatDate } from '../utils/label'
 import {
   DIFFICULTY_LABELS,
   QUESTION_TYPES,
@@ -405,12 +405,6 @@ function selectAllVisible() {
 
 function goExport() {
   ui.exportOpen = true
-}
-
-function formatDate(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 /** 小眼睛：按需加载完整题目后预览原图 */
@@ -1093,7 +1087,7 @@ onBeforeUnmount(() => {
 
       <div class="list-header">
         <div class="hint">
-          共 <strong style="color: var(--text)">{{ filtered.length }}</strong> 道题
+          共 <strong style="color: var(--zt-label-primary)">{{ filtered.length }}</strong> 道题
           <span v-if="ui.exportIds.length"> · 已选 {{ ui.exportIds.length }} 道</span>
           <span v-if="ui.selectMode && !activePending"> · 选择模式：点击题目加入或移出导出</span>
         </div>
@@ -1333,7 +1327,7 @@ onBeforeUnmount(() => {
     <ExportDialog v-if="ui.exportOpen" @close="ui.exportOpen = false" />
 
     <AppModal v-if="imagePreview" title="题目图片预览" :width="720" @close="imagePreview = ''">
-      <img :src="imagePreview" style="width: 100%; border-radius: 8px; border: 1px solid var(--border)" />
+      <img :src="imagePreview" style="width: 100%; border-radius: 8px; border: 1px solid var(--zt-border-l3)" />
     </AppModal>
   </div>
 </template>
@@ -1352,7 +1346,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 10px 16px;
   background: #fff;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--zt-border-l3);
 }
 .filter-row {
   display: flex;
@@ -1370,7 +1364,7 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 8px;
   padding: 9px 11px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 8px;
   background: #fafbfe;
   cursor: pointer;
@@ -1385,14 +1379,14 @@ onBeforeUnmount(() => {
 }
 .batch-option strong {
   display: block;
-  color: var(--text);
+  color: var(--zt-label-primary);
   font-size: 12.5px;
   font-weight: 600;
 }
 .batch-option em {
   display: block;
   margin-top: 2px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   font-size: 11.5px;
   font-style: normal;
   line-height: 1.5;
@@ -1420,7 +1414,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 12px 14px;
   background: #fff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 12px;
   cursor: pointer;
   user-select: none;
@@ -1432,7 +1426,7 @@ onBeforeUnmount(() => {
 }
 .q-row:hover {
   border-color: #c7cbf5;
-  box-shadow: var(--shadow);
+  box-shadow: var(--zt-shadow-raised);
 }
 .q-row.selected {
   border-color: #6366f1;
@@ -1441,7 +1435,7 @@ onBeforeUnmount(() => {
 }
 .q-row.answer-target {
   border-color: #6366f1;
-  background: var(--accent-soft);
+  background: var(--zt-state-business-tertiary);
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22);
 }
 .q-row-head {
@@ -1464,7 +1458,7 @@ onBeforeUnmount(() => {
 }
 .q-row-text {
   font-size: 13px;
-  color: var(--text);
+  color: var(--zt-label-primary);
   line-height: 1.7;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -1484,7 +1478,7 @@ onBeforeUnmount(() => {
   gap: 14px;
   padding-top: 8px;
   border-top: 1px dashed #eef0f5;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   font-size: 11.5px;
 }
 .q-foot-item {
@@ -1536,8 +1530,8 @@ onBeforeUnmount(() => {
   gap: 16px;
   width: min(920px, calc(100vw - 48px));
   padding: 10px 14px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
+  background: var(--zt-bg-layer-2);
+  border: 1px solid var(--zt-border-l4);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(20, 28, 48, 0.18);
   transform: translateX(-50%);
@@ -1555,14 +1549,14 @@ onBeforeUnmount(() => {
   gap: 6px;
   font-size: 12.5px;
   font-weight: 650;
-  color: var(--accent-dark);
+  color: var(--zt-state-business-primary);
 }
 .answer-pick-source {
   margin-left: 4px;
   overflow: hidden;
   font-size: 11px;
   font-weight: 400;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1580,13 +1574,13 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   font-size: 11px;
   font-weight: 400;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   white-space: nowrap;
 }
 .answer-pick-target {
   overflow: hidden;
   font-size: 12px;
-  color: var(--text);
+  color: var(--zt-label-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1595,12 +1589,12 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--accent);
+  color: var(--zt-state-business-primary);
 }
 .answer-pick-error {
   overflow: hidden;
   font-size: 12px;
-  color: var(--danger);
+  color: var(--zt-state-error);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1616,9 +1610,6 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 12px;
   padding: 22px 0 8px;
-}
-.spin {
-  animation: spin 0.8s linear infinite;
 }
 .bank-main {
   position: relative;
@@ -1637,7 +1628,7 @@ onBeforeUnmount(() => {
   padding: 0 4px;
   margin-left: 2px;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--zt-state-business-primary);
   color: #fff;
   font-size: 9.5px;
   display: inline-grid;
@@ -1655,10 +1646,10 @@ onBeforeUnmount(() => {
   z-index: 21;
   width: min(560px, calc(100vw - 40px));
   padding: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 12px;
   background: #fff;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--zt-shadow-prominent);
 }
 .filter-grid {
   display: grid;
@@ -1671,7 +1662,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   min-width: 0;
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
 }
 .filter-field--wide {
   grid-column: span 2;
@@ -1682,7 +1673,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   margin-top: 10px;
   padding-top: 9px;
-  border-top: 1px dashed var(--border);
+  border-top: 1px dashed var(--zt-border-l3);
 }
 .filter-chips {
   display: flex;
@@ -1698,13 +1689,13 @@ onBeforeUnmount(() => {
   border: 1px solid #d9def0;
   border-radius: 12px;
   background: #f6f7ff;
-  color: var(--accent);
+  color: var(--zt-state-business-primary);
   font-size: 11.5px;
 }
 .filter-clear {
   border: 0;
   background: transparent;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   font-size: 11.5px;
 }
 .selection-bar {
@@ -1717,16 +1708,16 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 7px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.97);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--zt-shadow-prominent);
   white-space: nowrap;
 }
 .selection-count {
   padding-right: 4px;
   font-size: 12.5px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 .has-selection .bank-content {
   padding-bottom: 64px;

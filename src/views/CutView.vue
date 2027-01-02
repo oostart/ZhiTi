@@ -736,7 +736,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 9px 16px;
   background: #fff;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--zt-border-l3);
   flex-wrap: wrap;
 }
 /* 下拉框固定 32px 高时必须去掉上下内边距，否则 13px 文字会被裁切 */
@@ -753,7 +753,7 @@ onBeforeUnmount(() => {
 }
 .page-indicator {
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
   min-width: 54px;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -801,7 +801,7 @@ onBeforeUnmount(() => {
   height: 600px;
   display: grid;
   place-items: center;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
 }
 .interaction-layer {
   position: absolute;
@@ -906,7 +906,7 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.7);
   display: grid;
   place-items: center;
-  color: var(--accent);
+  color: var(--zt-state-business-primary);
 }
 .cut-action-bar {
   position: absolute;
@@ -916,15 +916,15 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 7px 9px;
   border-radius: 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   background: rgba(255, 255, 255, 0.98);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--zt-shadow-prominent);
   white-space: nowrap;
 }
 .cut-action-status {
   padding: 0 4px;
   font-size: 11.5px;
-  color: var(--accent);
+  color: var(--zt-state-business-primary);
 }
 .cut-region-menu {
   position: relative;
@@ -935,16 +935,16 @@ onBeforeUnmount(() => {
   gap: 3px;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 8px;
   background: #fff;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
   font-size: 12px;
   cursor: pointer;
 }
 .cut-region-toggle.open {
   border-color: #a5a0f5;
-  color: var(--accent);
+  color: var(--zt-state-business-primary);
 }
 .cut-region-list {
   position: absolute;
@@ -955,10 +955,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2px;
   padding: 5px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 10px;
   background: #fff;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--zt-shadow-prominent);
   z-index: 7;
 }
 .cut-region-row {
@@ -969,7 +969,7 @@ onBeforeUnmount(() => {
   padding: 4px 6px;
   border-radius: 6px;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 .cut-region-row:hover {
   background: #f5f6fb;
@@ -983,7 +983,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   cursor: pointer;
 }
 .cut-region-remove:hover {

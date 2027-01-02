@@ -13,10 +13,10 @@ import { credentialRefFor } from './credential-ref'
  * 「获取可用模型」或手动添加填充；旧版明文密钥不做迁移，需要用户重新填写。
  */
 
-export const DEFAULT_TEMPERATURE = 0.2
+const DEFAULT_TEMPERATURE = 0.2
 
 /** Provider ID 语法：小写字母开头，只允许小写字母、数字、连字符与下划线。 */
-export const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9_-]{0,47}$/
+const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9_-]{0,47}$/
 
 /** 旧版服务商的展示名；目录里没有的（例如 custom）沿用这些名字。 */
 const LEGACY_DISPLAY_NAMES: Record<string, string> = {
@@ -123,7 +123,7 @@ export function cloneProvider(provider: AiProviderConfig): AiProviderConfig {
 }
 
 /** 全新安装的默认设置：没有任何服务商与模型，等待用户自行添加。 */
-export function defaultAiSettings(): AiSettings {
+function defaultAiSettings(): AiSettings {
   return { providers: {}, defaultModel: null, temperature: DEFAULT_TEMPERATURE }
 }
 
@@ -259,14 +259,14 @@ function finalize(settings: AiSettings): AiSettings {
 }
 
 /** 默认模型是否仍然指向存在的服务商与模型。 */
-export function selectionExists(settings: AiSettings, selection: AiModelSelection | null): boolean {
+function selectionExists(settings: AiSettings, selection: AiModelSelection | null): boolean {
   if (!selection) return false
   const provider = settings.providers[selection.provider]
   return !!provider && provider.models.some((model) => model.id === selection.model)
 }
 
 /** 修正失效的默认模型；没有任何服务商时置为 null。 */
-export function ensureSelection(settings: AiSettings): AiSettings {
+function ensureSelection(settings: AiSettings): AiSettings {
   if (selectionExists(settings, settings.defaultModel)) return settings
   const provider = Object.values(settings.providers)[0]
   const model = provider?.models[0]
@@ -286,7 +286,7 @@ export function resolveSelection(settings: AiSettings): { provider: AiProviderCo
 }
 
 /** 模型是否声明支持图片输入。 */
-export function modelSupportsVision(model: AiModel): boolean {
+function modelSupportsVision(model: AiModel): boolean {
   return model.input.includes('image')
 }
 
@@ -324,18 +324,6 @@ export function providerIssues(provider: AiProviderConfig): string[] {
     if (model.maxTokens !== undefined && !positiveInteger(model.maxTokens)) {
       issues.push(`模型「${model.id || order}」: 最大输出需为正整数。`)
     }
-  }
-  return issues
-}
-
-/** 校验整份设置；返回中文问题列表。 */
-export function settingsIssues(settings: AiSettings): string[] {
-  const issues: string[] = []
-  const providers = Object.values(settings.providers)
-  if (!providers.length) issues.push('还没有服务商。')
-  for (const provider of providers) issues.push(...providerIssues(provider))
-  if (settings.defaultModel && !selectionExists(settings, settings.defaultModel)) {
-    issues.push('默认模型已失效，请重新选择。')
   }
   return issues
 }
@@ -394,11 +382,4 @@ export function selectionOptions(settings: AiSettings): AiSelectionOption[] {
     }
   }
   return options
-}
-
-/** 默认模型的展示文案；未选择时给出引导。 */
-export function selectionLabel(settings: AiSettings): string {
-  const resolved = resolveSelection(settings)
-  if (!resolved) return '选择模型'
-  return resolved.model.name || resolved.model.id
 }

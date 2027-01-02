@@ -1,3 +1,4 @@
+use crate::error;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,10 +22,6 @@ pub struct MigrationReport {
     pub media: usize,
     pub skipped: Vec<String>,
     pub backup_dir: Option<String>,
-}
-
-fn error(message: impl std::fmt::Display) -> String {
-    message.to_string()
 }
 
 fn read_json_rows(dir: &Path, report: &mut MigrationReport) -> Vec<Value> {

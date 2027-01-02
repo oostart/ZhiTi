@@ -5,14 +5,14 @@ import { protocolOf } from './protocols'
 import type { AiEndpointDraft, AiModel, AiRoute } from './types'
 
 /** 多模态内容片段：文字或图片（OpenAI 兼容写法）。 */
-export type ChatContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
+type ChatContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
   content: string | ChatContentPart[]
 }
 
-export interface ChatOptions {
+interface ChatOptions {
   maxTokens?: number
   timeoutMs?: number
   temperature?: number
@@ -237,7 +237,7 @@ export async function discoverModels(draft: AiEndpointDraft): Promise<AiModel[]>
   return fetchEndpointModels(draft)
 }
 
-export interface ConnectionResult {
+interface ConnectionResult {
   latencyMs: number
   /** /models 可用时返回模型数量；网关不提供 /models 时为 null */
   modelCount: number | null

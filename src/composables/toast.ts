@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 
-export interface ToastItem {
+interface ToastItem {
   id: number
   message: string
   type: 'info' | 'success' | 'error' | 'warning'

@@ -9,7 +9,7 @@ export interface McpStatus {
   error: string
 }
 
-export interface McpToolInfo {
+interface McpToolInfo {
   name: string
   summary: string
 }
@@ -20,10 +20,6 @@ export function getMcpStatus(): Promise<McpStatus> {
 
 export function setMcpEnabled(enabled: boolean): Promise<McpStatus> {
   return invoke<McpStatus>('mcp_set_enabled', { enabled })
-}
-
-export function setMcpPort(port: number): Promise<McpStatus> {
-  return invoke<McpStatus>('mcp_set_port', { port })
 }
 
 export function regenerateMcpToken(): Promise<McpStatus> {

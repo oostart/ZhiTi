@@ -14,7 +14,7 @@ import { isBundle, packBundle, unpackBundle, type BundleEntry } from './bundleSo
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 
 /** 试卷里的一个文件；页码是整份试卷内的全局页码 */
-export interface PaperDocument {
+interface PaperDocument {
   name: string
   kind: PaperSourceType
   pageCount: number
@@ -42,7 +42,7 @@ export interface OpenedDocument {
 }
 
 /** 单个文件内的局部源：页码从 1 开始，只在该文件内有效 */
-export interface EntrySource {
+interface EntrySource {
   kind: PaperSourceType
   pageCount: number
   renderPage(pageNo: number, targetWidth: number): Promise<HTMLCanvasElement>

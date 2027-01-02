@@ -15,7 +15,7 @@ export interface AiCatalogProvider {
   baseURL: string
 }
 
-export const PROVIDER_CATALOG: readonly AiCatalogProvider[] = [
+const PROVIDER_CATALOG: readonly AiCatalogProvider[] = [
   {
     id: 'deepseek',
     displayName: 'DeepSeek',

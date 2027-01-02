@@ -1,3 +1,4 @@
+use crate::error;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -20,6 +21,7 @@ pub struct StorageState {
     pub data_dir: String,
     pub default_dir: String,
     pub configured: bool,
+    pub fresh: bool,
     pub exists: bool,
     pub schema_version: i64,
     pub needs_migration: bool,
@@ -32,33 +34,102 @@ struct StorageConfig {
     data_dir: String,
 }
 
-fn error(message: impl std::fmt::Display) -> String {
-    message.to_string()
-}
-
 pub fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(error)?;
-    fs::create_dir_all(&dir).map_err(error)?;
-    Ok(dir.join(CONFIG_FILE))
+    #[cfg(debug_assertions)]
+    if dev_root().join(CONFIG_FILE).is_file() {
+        return Ok(dev_root().join(CONFIG_FILE));
+    }
+    let primary = app
+        .path()
+        .app_config_dir()
+        .map_err(error)?
+        .join(CONFIG_FILE);
+    if primary.try_exists().map_err(error)? {
+        return Ok(primary);
+    }
+    let local = app
+        .path()
+        .app_local_data_dir()
+        .map_err(error)?
+        .join(CONFIG_FILE);
+    if local.try_exists().map_err(error)? {
+        return Ok(local);
+    }
+    Ok(primary)
 }
 
-fn read_config(app: &AppHandle) -> Option<StorageConfig> {
-    let path = config_path(app).ok()?;
-    let text = fs::read_to_string(path).ok()?;
-    serde_json::from_str::<StorageConfig>(&text).ok()
+pub fn checked_config(app: &AppHandle) -> Result<Option<PathBuf>, String> {
+    let path = config_path(app)?;
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("无法读取配置（{}）：{e}", path.display())),
+    };
+    let config: StorageConfig =
+        serde_json::from_str(&text).map_err(|e| format!("配置损坏（{}）：{e}", path.display()))?;
+    let value = config.data_dir.trim();
+    if value.is_empty() {
+        return Err(format!("配置缺少数据目录：{}", path.display()));
+    }
+    Ok(Some(PathBuf::from(value)))
 }
 
 pub fn configured_dir(app: &AppHandle) -> Option<PathBuf> {
-    let config = read_config(app)?;
-    let value = config.data_dir.trim();
-    if value.is_empty() {
-        None
-    } else {
-        Some(PathBuf::from(value))
-    }
+    checked_config(app).ok().flatten()
 }
 
-/// 开发版和正式版共用当前用户主目录下的「知题数据」。
+#[cfg(debug_assertions)]
+fn dev_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join(".zhiti")
+}
+
+// 只允许新库自动回退。无法读取目录时不能假设里面没有数据。
+pub fn is_fresh(dir: &Path) -> bool {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) => return e.kind() == std::io::ErrorKind::NotFound,
+    };
+    for entry in entries {
+        let Ok(entry) = entry else { return false };
+        if !matches!(entry.file_name().to_str(), Some(MEDIA_DIR | SOURCE_DIR))
+            || !fs::read_dir(entry.path()).is_ok_and(|mut entries| entries.next().is_none())
+        {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn check_writable(dir: &Path) -> Result<(), String> {
+    ensure_layout(dir)?;
+    for path in [dir.to_owned(), dir.join(MEDIA_DIR), dir.join(SOURCE_DIR)] {
+        tempfile::NamedTempFile::new_in(&path)
+            .map_err(|e| format!("无法写入（{}）：{e}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn select_data_dir(primary: PathBuf, fallback: PathBuf) -> PathBuf {
+    select_with_probe(primary, fallback, check_writable)
+}
+
+fn select_with_probe(
+    primary: PathBuf,
+    fallback: PathBuf,
+    probe: impl FnOnce(&Path) -> Result<(), String>,
+) -> PathBuf {
+    if !is_fresh(&primary) {
+        return primary;
+    }
+    if fallback.join(DB_FILE).is_file() || has_legacy_data(&fallback) || probe(&primary).is_err() {
+        return fallback;
+    }
+    primary
+}
+
 pub fn default_data_dir(app: &AppHandle) -> PathBuf {
     app.path()
         .home_dir()
@@ -91,23 +162,23 @@ pub fn resolve_dir(app: &AppHandle) -> PathBuf {
 
 fn resolve_dir_uncached(app: &AppHandle) -> PathBuf {
     if let Some(dir) = configured_dir(app) {
-        if dir.exists() {
-            return dir;
-        }
-        // 配置目录被移动/删除时，若默认目录里有可用数据则回退，避免静默创建一个空题库。
-        let fallback = default_data_dir(app);
-        if fallback.exists() && (fallback.join(DB_FILE).is_file() || has_legacy_data(&fallback)) {
-            return fallback;
-        }
         return dir;
     }
-    default_data_dir(app)
+    let primary = default_data_dir(app);
+    #[cfg(debug_assertions)]
+    let fallback = dev_root().join(DATA_DIR_NAME);
+    #[cfg(not(debug_assertions))]
+    let fallback = match app.path().app_local_data_dir() {
+        Ok(dir) => dir.join(DATA_DIR_NAME),
+        Err(_) => return primary,
+    };
+    select_data_dir(primary, fallback)
 }
 
 pub fn ensure_layout(dir: &Path) -> Result<(), String> {
-    fs::create_dir_all(dir).map_err(|e| format!("创建数据目录失败：{e}"))?;
-    for child in [MEDIA_DIR, SOURCE_DIR] {
-        fs::create_dir_all(dir.join(child)).map_err(|e| format!("创建数据目录失败：{e}"))?;
+    for path in [dir.to_owned(), dir.join(MEDIA_DIR), dir.join(SOURCE_DIR)] {
+        fs::create_dir_all(&path)
+            .map_err(|e| format!("创建数据目录失败（{}）：{e}", path.display()))?;
     }
     Ok(())
 }
@@ -117,7 +188,28 @@ pub fn write_config(app: &AppHandle, dir: &Path) -> Result<(), String> {
         data_dir: dir.to_string_lossy().to_string(),
     };
     let text = serde_json::to_string_pretty(&config).map_err(error)?;
-    write_text_atomic(&config_path(app)?, &text)?;
+    let path = config_path(app)?;
+    #[cfg(debug_assertions)]
+    let path = if dir == dev_root().join(DATA_DIR_NAME) {
+        dev_root().join(CONFIG_FILE)
+    } else {
+        path
+    };
+    let save = |path: &Path| -> Result<(), String> {
+        fs::create_dir_all(path.parent().unwrap()).map_err(error)?;
+        write_text_atomic(path, &text)
+    };
+    if let Err(e) = save(&path) {
+        if path.try_exists().map_err(error)? {
+            return Err(format!("无法更新配置（{}）：{e}", path.display()));
+        }
+        let local = app
+            .path()
+            .app_local_data_dir()
+            .map_err(error)?
+            .join(CONFIG_FILE);
+        save(&local).map_err(|other| format!("无法保存目录配置：{e}；{other}"))?;
+    }
     invalidate_dir_cache();
     Ok(())
 }
@@ -151,6 +243,7 @@ pub fn state_of(app: &AppHandle) -> StorageState {
         data_dir: data_dir.to_string_lossy().to_string(),
         default_dir: default_dir.to_string_lossy().to_string(),
         configured: configured.is_some(),
+        fresh: configured.is_none() && is_fresh(&data_dir),
         exists: data_dir.is_dir(),
         schema_version: if db_exists { 1 } else { 0 },
         needs_migration: !db_exists,
@@ -256,6 +349,54 @@ mod tests {
         fs::create_dir_all(temp.path().join("questions")).unwrap();
         fs::write(temp.path().join("questions/1.json"), "{}").unwrap();
         assert!(has_legacy_data(temp.path()));
+    }
+
+    #[test]
+    fn denied_write_only_redirects_empty_libraries() {
+        let temp = tempfile::tempdir().unwrap();
+        let primary = temp.path().join("primary");
+        let fallback = temp.path().join("local");
+        let select = || {
+            select_with_probe(
+                primary.clone(),
+                fallback.clone(),
+                |_| Err("拒绝访问".into()),
+            )
+        };
+        assert_eq!(select(), fallback);
+        ensure_layout(&primary).unwrap();
+        assert_eq!(select(), fallback);
+        fs::write(primary.join(MEDIA_DIR).join("image.png"), b"image").unwrap();
+        assert_eq!(select(), primary);
+        fs::write(primary.join(DB_FILE), b"existing").unwrap();
+        assert_eq!(select(), primary);
+    }
+
+    #[test]
+    fn fresh_install_uses_writable_primary_or_fallback() {
+        let temp = tempfile::tempdir().unwrap();
+        let primary = temp.path().join("home");
+        let fallback = temp.path().join("local");
+        assert_eq!(select_data_dir(primary.clone(), fallback.clone()), primary);
+        assert!(is_fresh(&primary));
+        fs::write(primary.join(DB_FILE), b"existing").unwrap();
+        assert!(!is_fresh(&primary));
+        let blocked = temp.path().join("blocked");
+        fs::write(&blocked, b"file").unwrap();
+        assert!(check_writable(&blocked.join("data")).is_err());
+    }
+
+    #[test]
+    fn fallback_preserves_existing_data() {
+        let temp = tempfile::tempdir().unwrap();
+        let primary = temp.path().join("home");
+        let fallback = temp.path().join("dev");
+        let select = || select_data_dir(primary.clone(), fallback.clone());
+        fs::create_dir_all(&fallback).unwrap();
+        fs::write(fallback.join(DB_FILE), b"db").unwrap();
+        assert_eq!(select(), fallback);
+        fs::create_dir_all(primary.join("papers")).unwrap();
+        assert_eq!(select(), primary);
     }
 
     #[test]

@@ -19,7 +19,7 @@ import { MonitorX } from 'lucide-vue-next'
   display: grid;
   place-items: center;
   padding: 32px;
-  background: var(--bg, #f5f6fa);
+  background: var(--zt-bg-base, #f5f6fa);
 }
 .unsupported-card {
   max-width: 560px;

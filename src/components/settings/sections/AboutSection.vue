@@ -45,12 +45,9 @@ onMounted(async () => {
   </div>
 </template>
 
-<style scoped>
-.section {
-  display: flex;
-  flex-direction: column;
-}
+<style scoped src="./section.css"></style>
 
+<style scoped>
 .about-row {
   display: flex;
   align-items: center;
@@ -68,44 +65,5 @@ onMounted(async () => {
 .about-row strong {
   color: var(--zt-label-primary);
   font-weight: 500;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
-}
-
-.row-main {
-  min-width: 0;
-}
-
-.row-title {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.5;
-  color: var(--zt-label-primary);
-}
-
-.hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--zt-label-tertiary);
-}
-
-.tips-block {
-  padding-top: 12px;
-  border-top: var(--zt-hairline) solid var(--zt-border-l2);
-}
-
-.tips {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  color: var(--zt-label-secondary);
-  font-size: 12.5px;
-  line-height: 1.9;
 }
 </style>

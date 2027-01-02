@@ -18,7 +18,7 @@ const MAX_DECODED_CACHE = 4
 /** 与 PDF 渲染保持一致：最多放大 4 倍 */
 const MAX_SCALE = 4
 
-export interface ImageEntry {
+interface ImageEntry {
   name: string
   mime: string
   bytes: ArrayBuffer

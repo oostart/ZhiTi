@@ -15,3 +15,9 @@ export function questionTag(subject: string | null | undefined, indexInPaper: nu
 export function answerTag(subject: string | null | undefined, indexInPaper: number): string {
   return `${questionTag(subject, indexInPaper)}答案`
 }
+
+export function formatDate(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}

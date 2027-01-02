@@ -40,7 +40,7 @@ export interface ContentDoc {
 }
 
 /** 参考答案文本块 */
-export interface AnswerTextBlock {
+interface AnswerTextBlock {
   type: 'text'
   /** 已带 LaTeX 定界符的文本行（行内 $...$，独立公式 $$...$$） */
   text: string
@@ -65,7 +65,7 @@ export interface AnswerImageBlock {
 export type AnswerBlock = AnswerTextBlock | AnswerImageBlock
 
 /** 图文块：题目区与答案区共用同一套展示与调整（文字走 renderMathText，图片走 FigureBlock） */
-export interface RichTextBlock {
+interface RichTextBlock {
   type: 'text'
   text: string
 }

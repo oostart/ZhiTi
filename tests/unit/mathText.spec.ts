@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { escapeHtml, renderMathText } from '../../src/utils/mathText'
+import { isValidLatex, renderLatex } from '../../src/utils/latex'
+
+describe('LaTeX', () => {
+  it('支持化学公式和独立公式', () => {
+    expect(isValidLatex('\\ce{H2O}', false)).toBe(true)
+    expect(renderLatex('x', true)).toContain('katex-display')
+  })
+
+  it('区分无效语法与编辑器预览', () => {
+    expect(isValidLatex('\\frac{', false)).toBe(false)
+    expect(renderLatex('\\frac{', false, false)).toContain('katex-error')
+  })
+})
 
 describe('escapeHtml', () => {
   it('转义 HTML 元字符', () => {

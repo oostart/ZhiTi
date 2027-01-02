@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 清理本机构建产物，释放磁盘空间。
- * 注意：src-tauri/target 同时也是开发模式的数据目录位置，删除会一并清掉 dev 题库数据。
+ * target 包含开发版默认 WebView2 配置。题库默认存放在构建目录之外。
  */
 import { rm, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'

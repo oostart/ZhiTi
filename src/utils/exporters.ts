@@ -14,12 +14,12 @@ const PAGE_MM = {
 const ptToPx = (pt: number) => (pt * DPI) / 72
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
-export interface ExportProgress {
+interface ExportProgress {
   done: number
   total: number
 }
 
-export interface ExportResult {
+interface ExportResult {
   blob: Blob
   filename: string
   warnings: string[]
@@ -167,7 +167,7 @@ export async function* readExportQuestions(source: ExportSource, format: ExportF
   }
 }
 
-export async function exportPdf(
+async function exportPdf(
   questions: ExportSource,
   options: ExportOptions,
   onProgress?: (progress: ExportProgress) => void

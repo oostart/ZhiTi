@@ -1,3 +1,4 @@
+use crate::error;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -17,10 +18,6 @@ use crate::paths;
 pub struct GcReport {
     pub removed: usize,
     pub bytes: u64,
-}
-
-fn error(message: impl std::fmt::Display) -> String {
-    message.to_string()
 }
 
 pub fn media_dir(app: &AppHandle) -> PathBuf {

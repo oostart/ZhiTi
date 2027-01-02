@@ -5,14 +5,16 @@
  */
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const localAppData = process.env.LOCALAPPDATA
-if (!localAppData) {
-  console.error('该脚本仅支持 Windows（未找到 LOCALAPPDATA）。')
+if (process.platform !== 'win32') {
+  console.error('该脚本仅支持 Windows。')
   process.exit(1)
 }
 
-const base = join(localAppData, 'com.studysi.zhiti', 'EBWebView', 'Default')
+// 只清理开发版默认目录，避免误删安装版和用户自定义目录中的数据。
+const root = fileURLToPath(new URL('../src-tauri/target/debug/', import.meta.url))
+const base = join(root, 'WebView2', 'EBWebView', 'Default')
 const targets = ['Cache', 'Code Cache', 'GPUCache', 'Service Worker']
 
 for (const name of targets) {

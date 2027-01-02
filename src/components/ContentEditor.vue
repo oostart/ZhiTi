@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .content-editor {
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--zt-border-l4);
   border-radius: 9px;
   background: #fff;
   padding: 9px 11px;
@@ -100,7 +100,7 @@ onBeforeUnmount(() => {
 .content-editor :deep(.content-editor-body) {
   min-height: 110px;
   outline: none;
-  color: var(--text);
+  color: var(--zt-label-primary);
   font-size: 13.5px;
   line-height: 1.85;
   white-space: pre-wrap;
@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 .content-editor--paper:not(.content-editor--readonly) :deep(.figure-node) {
-  outline: 1px dashed var(--border);
+  outline: 1px dashed var(--zt-border-l3);
   outline-offset: 4px;
   border-radius: 4px;
 }

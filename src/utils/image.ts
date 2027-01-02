@@ -81,7 +81,7 @@ export async function composeDataUrls(parts: string[], gap = 16, maxWidth = 1800
   return canvasToDataUrl(canvas)
 }
 
-export interface TextBlockOptions {
+interface TextBlockOptions {
   text: string
   width: number
   fontSize: number

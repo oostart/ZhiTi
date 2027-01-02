@@ -120,8 +120,8 @@ async function copyRequest() {
   padding: 12px 16px;
   display: grid;
   gap: 9px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-soft, #fafafa);
+  border-bottom: 1px solid var(--zt-border-l3);
+  background: var(--zt-bg-module-platform, #fafafa);
   max-height: 55%;
   overflow: auto;
   flex-shrink: 0;
@@ -143,7 +143,7 @@ textarea.input {
   min-width: 110px;
 }
 .result {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--zt-border-l3);
   padding-top: 9px;
 }
 .preview {

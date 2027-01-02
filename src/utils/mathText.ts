@@ -1,5 +1,4 @@
-import katex from 'katex'
-import 'katex/contrib/mhchem'
+import { renderLatex } from './latex'
 
 /** 公式定界符：$$...$$ / \[...\] / $...$ / \(...\) */
 const DELIMITER_PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)/g
@@ -28,11 +27,7 @@ function renderFormula(latex: string, display: boolean): string {
   const value = latex.trim()
   if (!value) return ''
   try {
-    return katex.renderToString(value, {
-      displayMode: display,
-      throwOnError: true,
-      strict: 'ignore'
-    })
+    return renderLatex(value, display)
   } catch {
     return escapeHtml(latex)
   }

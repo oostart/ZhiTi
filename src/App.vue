@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { listen } from '@tauri-apps/api/event'
+import { open } from '@tauri-apps/plugin-dialog'
 import { ArrowLeft, FilePlus2, Library, ListChecks, Search, Settings } from 'lucide-vue-next'
 import ToastHost from './components/ToastHost.vue'
 import CommandPalette from './components/CommandPalette.vue'
@@ -20,6 +21,24 @@ import logoUrl from './assets/logo.png'
 const route = useRoute()
 const router = useRouter()
 const bootError = ref('')
+const canChooseDir = ref(false)
+const choosingDir = ref(false)
+const reloadApp = () => window.location.reload()
+
+async function chooseInitialDir() {
+  if (choosingDir.value) return
+  choosingDir.value = true
+  try {
+    const dir = await open({ directory: true, multiple: false, title: '请选择可写的空目录存放知题数据' })
+    if (!dir) return
+    await changeDataDir(dir)
+    window.location.reload()
+  } catch (error) {
+    bootError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    choosingDir.value = false
+  }
+}
 const bootStatus = ref('正在加载本地题库…')
 const onboardingOpen = ref(false)
 let unlistenMcp: (() => void) | null = null
@@ -142,8 +161,11 @@ onMounted(async () => {
   }
   try {
     let storage = await getStorageState()
-    // 首次启动不再弹窗询问，直接以默认目录作为数据目录（静默写入配置，便于后续在设置中切换时迁移数据）
-    if (!storage.configured) storage = await changeDataDir(storage.defaultDir)
+    if (!storage.configured) {
+      canChooseDir.value = storage.fresh
+      storage = await changeDataDir(storage.dataDir)
+      canChooseDir.value = false
+    }
     if (storage.needsMigration) {
       bootStatus.value = '正在升级数据格式，请勿关闭应用…'
       const report = await migrateData()
@@ -166,7 +188,7 @@ onMounted(async () => {
     }
     if (route.path === '/') void router.replace('/papers')
   } catch (error) {
-    bootError.value = (error as Error).message || '数据库初始化失败'
+    bootError.value = (error instanceof Error ? error.message : String(error ?? '')) || '数据库初始化失败'
     toast('本地数据库初始化失败：' + bootError.value, 'error')
   }
 })
@@ -185,6 +207,12 @@ onBeforeUnmount(() => {
     <div>
       <div style="font-size: 16px; font-weight: 650">知题 · AI 智能题库</div>
       <div class="hint" style="margin-top: 4px">{{ bootError || bootStatus }}</div>
+      <div v-if="bootError" style="margin-top: 12px">
+        <button v-if="canChooseDir" class="btn btn-sm" :disabled="choosingDir" @click="chooseInitialDir">
+          选择其他空目录
+        </button>
+        <button class="btn btn-sm" :disabled="choosingDir" @click="reloadApp">重试</button>
+      </div>
     </div>
   </div>
 
@@ -287,7 +315,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .sidebar-brand:hover .brand-name {
-  color: var(--accent);
+  color: var(--zt-state-business-primary);
 }
 .brand-name {
   font-size: 14px;

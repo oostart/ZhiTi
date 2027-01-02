@@ -199,7 +199,7 @@ function imageWidth(block: RichImageBlock): number {
 }
 
 /** 逐行累加图片宽度，确认每一行都放得下（sameRow 标记的图片与上一张同行） */
-export function fitsInRows(blocks: RichBlock[]): boolean {
+function fitsInRows(blocks: RichBlock[]): boolean {
   let total = 0
   for (let index = 0; index < blocks.length; index += 1) {
     const block = blocks[index]
@@ -300,7 +300,7 @@ export function solveRowLayout(widths: number[], offsets: number[], container: n
   }
 
   const shifts = positions.map((value, index) => Math.max(0, value - base[index]))
-  const maxes = positions.map((value, index) =>
+  const maxes = positions.map((_, index) =>
     index < last ? Math.max(0, positions[index + 1] - widths[index] - gap - base[index]) : span
   )
   return { shifts, maxes, span }

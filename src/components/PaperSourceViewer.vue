@@ -158,9 +158,9 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   background: #fff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 10px;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--zt-shadow-prominent);
   overflow: hidden;
 }
 .source-card-head {
@@ -169,9 +169,9 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 8px 8px 8px 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--zt-border-l3);
   background: #f7f8fb;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
   font-size: 12px;
   font-weight: 600;
   cursor: grab;
@@ -196,12 +196,12 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   cursor: pointer;
 }
 .source-card-close:hover {
-  background: var(--border);
-  color: var(--text);
+  background: var(--zt-border-l3);
+  color: var(--zt-label-primary);
 }
 .source-card-body {
   min-height: 0;

@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
 }
 .figure-block.is-editable:hover,
 .figure-block:focus-within {
-  border-color: var(--border);
+  border-color: var(--zt-border-l3);
   /* 同行平移后可能压在相邻图片上：悬停/操作时浮到上层 */
   z-index: 3;
 }
@@ -470,19 +470,19 @@ onBeforeUnmount(() => {
 }
 .figure-block.is-missing {
   border-style: dashed;
-  border-color: var(--border);
+  border-color: var(--zt-border-l3);
 }
 .figure-missing {
   display: grid;
   gap: 3px;
   place-items: center;
   padding: 16px 8px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
 }
 .figure-missing-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 .figure-missing-desc {
   font-size: 11px;
@@ -530,7 +530,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   width: max-content;
   padding: 4px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
@@ -564,7 +564,7 @@ onBeforeUnmount(() => {
 }
 .figure-tag {
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
 }
 .figure-tools {
   display: flex;
@@ -575,7 +575,7 @@ onBeforeUnmount(() => {
 .figure-move {
   display: inline-flex;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 6px;
 }
 .figure-move button {
@@ -585,9 +585,9 @@ onBeforeUnmount(() => {
   height: 22px;
   padding: 0;
   border: 0;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--zt-border-l3);
   background: #fff;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
   cursor: pointer;
 }
 .figure-move button:last-child {
@@ -672,13 +672,5 @@ onBeforeUnmount(() => {
   right: -6px;
   bottom: -6px;
   cursor: nwse-resize;
-}
-.spin {
-  animation: figure-spin 0.8s linear infinite;
-}
-@keyframes figure-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

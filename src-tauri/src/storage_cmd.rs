@@ -1,3 +1,4 @@
+use crate::error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -11,13 +12,17 @@ use crate::migrate::{self, MigrationReport};
 use crate::paths::{self, StorageState};
 use crate::store;
 
-fn error(message: impl std::fmt::Display) -> String {
-    message.to_string()
-}
-
 #[tauri::command(async)]
-pub fn storage_state(app: AppHandle) -> StorageState {
-    paths::state_of(&app)
+pub fn storage_state(app: AppHandle) -> Result<StorageState, String> {
+    if let Some(dir) = paths::checked_config(&app)? {
+        if !dir.is_dir() {
+            return Err(format!(
+                "原题库目录不可用，请恢复目录或连接存储设备：{}",
+                dir.display()
+            ));
+        }
+    }
+    Ok(paths::state_of(&app))
 }
 
 #[tauri::command(async)]
@@ -43,8 +48,23 @@ pub fn storage_change_dir(
         return Err("请选择有效的存储目录".to_string());
     }
     let current = paths::resolve_dir(&app);
+    #[cfg(windows)]
+    if current != target {
+        crate::webview::check_storage_path(&target)?;
+    }
+    if paths::checked_config(&app)?.is_none() && paths::is_fresh(&current) {
+        if target != current && !paths::is_fresh(&target) {
+            return Err("请选择空目录，避免覆盖已有文件".into());
+        }
+        paths::check_writable(&target)?;
+        paths::write_config(&app, &target)?;
+        return Ok(paths::state_of(&app));
+    }
     if current == target {
         paths::ensure_layout(&target)?;
+        if paths::configured_dir(&app).is_none() {
+            paths::write_config(&app, &target)?;
+        }
         return Ok(paths::state_of(&app));
     }
     if target.join(paths::DB_FILE).exists() {
@@ -150,6 +170,8 @@ pub fn storage_backup(
         return Err("请选择备份目录".to_string());
     }
     let target = dest.join(format!("zhiti-backup-{}", paths::timestamp()));
+    #[cfg(windows)]
+    crate::webview::check_storage_path(&target)?;
     fs::create_dir_all(&target).map_err(error)?;
 
     let db_path = target.join(paths::DB_FILE);

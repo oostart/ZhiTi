@@ -2,8 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { NodeViewProps } from '@tiptap/core'
 import { NodeViewWrapper } from '@tiptap/vue-3'
-import katex from 'katex'
-import 'katex/contrib/mhchem'
+import { isValidLatex, renderLatex } from '../utils/latex'
 import { escapeHtml } from '../utils/mathText'
 
 const props = defineProps<NodeViewProps>()
@@ -30,33 +29,19 @@ const blockStyle = computed(() => {
   return style
 })
 
-function render(source: string, throwOnError: boolean): string {
+function render(source: string): string {
   try {
-    return katex.renderToString(source, {
-      displayMode: display.value,
-      throwOnError,
-      strict: 'ignore',
-      trust: false
-    })
+    return renderLatex(source, display.value, false)
   } catch {
     return escapeHtml(source)
   }
 }
 
-function check(source: string): boolean {
-  try {
-    katex.renderToString(source, { displayMode: display.value, throwOnError: true, strict: 'ignore', trust: false })
-    return true
-  } catch {
-    return false
-  }
-}
-
-const failed = computed(() => !check(latex.value))
-const renderedHtml = computed(() => render(latex.value, false))
+const failed = computed(() => !isValidLatex(latex.value, display.value))
+const renderedHtml = computed(() => render(latex.value))
 /** 编辑框里的实时预览：与正文渲染同一套参数 */
-const previewHtml = computed(() => render(draft.value, false))
-const previewFailed = computed(() => !check(draft.value))
+const previewHtml = computed(() => render(draft.value))
+const previewFailed = computed(() => !isValidLatex(draft.value, display.value))
 
 function startEdit() {
   if (editing.value || !props.editor.isEditable) return
@@ -82,7 +67,7 @@ function commit(): boolean {
     error.value = '公式不能为空'
     return false
   }
-  if (!check(source)) {
+  if (!isValidLatex(source, display.value)) {
     error.value = 'LaTeX 语法有误，请修正后再应用'
     return false
   }
@@ -175,7 +160,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMouseD
   padding: 6px 8px;
   margin: 4px 0;
   background: #f8fafc;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 7px;
 }
 .math-node.is-block .math-render {
@@ -215,10 +200,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMouseD
   width: max(260px, 100%);
   max-width: min(380px, 80vw);
   padding: 8px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--zt-border-l4);
   border-radius: 9px;
   background: #fff;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--zt-shadow-prominent);
   font-family:
     system-ui,
     -apple-system,
@@ -226,18 +211,18 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMouseD
     sans-serif;
   font-size: 12.5px;
   line-height: 1.5;
-  color: var(--text);
+  color: var(--zt-label-primary);
   cursor: default;
 }
 .math-input {
   width: 100%;
   padding: 6px 7px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--zt-border-l4);
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12.5px;
   line-height: 1.6;
-  color: var(--text);
+  color: var(--zt-label-primary);
   background: #fff;
   resize: vertical;
 }
@@ -257,7 +242,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentMouseD
   font-size: 11px;
 }
 .math-hint {
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   font-size: 11px;
 }
 </style>

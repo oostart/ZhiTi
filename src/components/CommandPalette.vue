@@ -211,8 +211,8 @@ function indexOf(item: PaletteItem): number {
   flex-direction: column;
   background: #fff;
   border-radius: 14px;
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--zt-border-l3);
+  box-shadow: var(--zt-shadow-prominent);
   overflow: hidden;
 }
 .palette-search {
@@ -220,15 +220,15 @@ function indexOf(item: PaletteItem): number {
   align-items: center;
   gap: 9px;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text-3);
+  border-bottom: 1px solid var(--zt-border-l3);
+  color: var(--zt-label-tertiary);
 }
 .palette-input {
   flex: 1;
   border: 0;
   outline: none;
   font-size: 15px;
-  color: var(--text);
+  color: var(--zt-label-primary);
   background: transparent;
 }
 .palette-list {
@@ -238,7 +238,7 @@ function indexOf(item: PaletteItem): number {
 .palette-group {
   padding: 8px 10px 4px;
   font-size: 11px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   letter-spacing: 0.8px;
 }
 .palette-item {
@@ -251,13 +251,13 @@ function indexOf(item: PaletteItem): number {
   border-radius: 8px;
   background: transparent;
   text-align: left;
-  color: var(--text);
+  color: var(--zt-label-primary);
 }
 .palette-item.active {
-  background: var(--accent-soft);
+  background: var(--zt-state-business-tertiary);
 }
 .palette-icon {
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   flex-shrink: 0;
 }
 .palette-label {
@@ -269,7 +269,7 @@ function indexOf(item: PaletteItem): number {
   font-size: 13.5px;
 }
 .palette-hint {
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   font-size: 11.5px;
   max-width: 42%;
   overflow: hidden;
@@ -279,16 +279,16 @@ function indexOf(item: PaletteItem): number {
 .palette-empty {
   padding: 28px 12px;
   text-align: center;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   font-size: 13px;
 }
 .palette-foot {
   display: flex;
   gap: 16px;
   padding: 9px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-3);
+  border-top: 1px solid var(--zt-border-l3);
+  background: var(--zt-bg-module-platform);
+  color: var(--zt-label-tertiary);
   font-size: 11.5px;
 }
 </style>

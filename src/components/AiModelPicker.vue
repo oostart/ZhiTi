@@ -136,7 +136,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentPointe
   flex-shrink: 0;
 }
 .status-dot.ok {
-  background: var(--success);
+  background: var(--zt-state-success);
 }
 .status-dot.missing {
   background: #cbd2e0;
@@ -149,14 +149,14 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentPointe
   max-height: 60vh;
   overflow: auto;
   background: #fff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 11px;
   box-shadow: 0 12px 32px rgba(20, 24, 45, 0.14);
   padding: 6px;
   z-index: 60;
 }
 .picker-group + .picker-group {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--zt-border-l3);
   margin-top: 4px;
   padding-top: 4px;
 }
@@ -168,11 +168,11 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentPointe
   padding: 6px 8px 3px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   letter-spacing: 0.2px;
 }
 .group-warning {
-  color: var(--warning);
+  color: var(--zt-state-warn);
   font-weight: 500;
 }
 .pick-row {
@@ -186,14 +186,14 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentPointe
   border-radius: 7px;
   text-align: left;
   font-size: 12.5px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 .pick-row:hover {
-  background: var(--surface-2);
+  background: var(--zt-bg-module-platform);
 }
 .pick-row.active {
-  background: var(--accent-soft);
-  color: var(--accent-dark);
+  background: var(--zt-state-business-tertiary);
+  color: var(--zt-state-business-primary);
 }
 .pick-text {
   flex: 1;
@@ -210,19 +210,19 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentPointe
 .pick-id {
   font-family: ui-monospace, monospace;
   font-size: 10.5px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .pick-check {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--zt-state-business-primary);
 }
 .pick-empty {
   padding: 14px 10px;
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--zt-label-tertiary);
   line-height: 1.6;
 }
 .pick-manage {
@@ -233,14 +233,14 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocumentPointe
   gap: 6px;
   margin-top: 6px;
   padding: 7px;
-  border: 1px dashed var(--border);
+  border: 1px dashed var(--zt-border-l3);
   background: transparent;
   border-radius: 8px;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
 }
 .pick-manage:hover {
-  border-color: var(--accent);
-  color: var(--accent-dark);
+  border-color: var(--zt-state-business-primary);
+  color: var(--zt-state-business-primary);
 }
 </style>

@@ -18,6 +18,7 @@
 .qoder-input-files/
 
 # 本地环境与日志
+/.zhiti/
 .env
 .env.*
 *.log

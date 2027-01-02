@@ -373,7 +373,4 @@ async function confirmDelete(): Promise<void> {
 .mono {
   font-family: var(--zt-font-code);
 }
-.spin {
-  animation: spin 0.8s linear infinite;
-}
 </style>

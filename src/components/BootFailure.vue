@@ -33,7 +33,7 @@ function reload(): void {
   display: grid;
   place-items: center;
   padding: 32px;
-  background: var(--bg, #f5f6fa);
+  background: var(--zt-bg-base, #f5f6fa);
 }
 .boot-failure-card {
   width: min(600px, 100%);

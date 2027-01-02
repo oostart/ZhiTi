@@ -266,7 +266,7 @@ async function ensureFonts(root: HTMLElement): Promise<void> {
 }
 
 /** 公式字体内联 CSS（按字体家族缓存）；空结果不缓存，避免一次超时让后面所有题都丢掉公式字体 */
-export async function fontEmbedCss(root: HTMLElement): Promise<string> {
+async function fontEmbedCss(root: HTMLElement): Promise<string> {
   const key = fontCssKey(root)
   if (!key) return ''
   const cached = fontCssCache.get(key)
@@ -356,7 +356,7 @@ async function captureWithRetry(
   throw lastError
 }
 
-export interface RenderQuestionResult {
+interface RenderQuestionResult {
   canvas: HTMLCanvasElement | null
   /** 可以安全切开的高度（canvas 像素，升序） */
   breaks: number[]

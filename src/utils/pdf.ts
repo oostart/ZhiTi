@@ -22,7 +22,7 @@ const docCache = new Map<number, PDFDocumentProxy>()
 /** 文本层缓存按字符串前缀分组：单文件试卷用试卷 id，多文件试卷用试卷 id + 文件序号 */
 const textCache = new Map<string, TextFragment[]>()
 
-export interface TextFragment {
+interface TextFragment {
   str: string
   x: number
   y: number
@@ -30,7 +30,7 @@ export interface TextFragment {
   h: number
 }
 
-export interface OpenedPdf {
+interface OpenedPdf {
   doc: PDFDocumentProxy
   pageCount: number
   bytes: ArrayBuffer
@@ -52,10 +52,6 @@ export async function getPaperDocument(paperId: number): Promise<PDFDocumentProx
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(stored.slice(0)) }).promise
   docCache.set(paperId, doc)
   return doc
-}
-
-export function cacheDocument(paperId: number, doc: PDFDocumentProxy): void {
-  docCache.set(paperId, doc)
 }
 
 export async function disposeDocument(paperId: number): Promise<void> {
@@ -99,11 +95,7 @@ export async function renderPageToCanvas(
   return canvas
 }
 
-export async function getTextFragments(
-  cacheKey: string,
-  doc: PDFDocumentProxy,
-  pageNo: number
-): Promise<TextFragment[]> {
+async function getTextFragments(cacheKey: string, doc: PDFDocumentProxy, pageNo: number): Promise<TextFragment[]> {
   const key = `${cacheKey}:${pageNo}`
   const cached = textCache.get(key)
   if (cached) return cached
@@ -146,7 +138,7 @@ function insideFragment(frag: TextFragment, region: Region): boolean {
 }
 
 /** 把同一页的文字碎片按区域筛选并还原成按行排列的纯文本 */
-export function fragmentsToRegionText(frags: TextFragment[], region: Region): string {
+function fragmentsToRegionText(frags: TextFragment[], region: Region): string {
   const selected = frags.filter((f) => insideFragment(f, region)).sort((a, b) => a.y - b.y || a.x - b.x)
   if (!selected.length) return ''
   const lines: { y: number; parts: TextFragment[] }[] = []

@@ -16,31 +16,23 @@ export * from './errors'
 export { sanitizeApiKey, apiKeyIssue } from './api-key'
 export { baseUrlIssue, trimBaseUrl, modelInputFromId } from './endpoint'
 export { credentialRefFor, maskApiKey } from './credential-ref'
-export { PROVIDER_CATALOG, catalogProvider, cloneModels, addableCatalogProviders } from './catalog'
+export { catalogProvider, cloneModels, addableCatalogProviders } from './catalog'
 export { PROTOCOLS, PROTOCOL_CHOICES, protocolOf } from './protocols'
 export {
-  DEFAULT_TEMPERATURE,
-  PROVIDER_ID_PATTERN,
   providerFromCatalog,
   cloneProvider,
-  defaultAiSettings,
   normalizeAiSettings,
-  selectionExists,
-  ensureSelection,
   resolveSelection,
-  modelSupportsVision,
   pickAutoModel,
   providerIssues,
-  settingsIssues,
   upsertProvider,
   removeProvider,
   setDefaultModel,
   setTemperature,
-  selectionOptions,
-  selectionLabel
+  selectionOptions
 } from './settings'
 export type { AiSelectionOption } from './settings'
 export { readCredentials, writeCredential, removeCredential } from './credentials'
 export { chat, discoverModels, fetchEndpointModels, testConnection } from './client'
-export type { ChatContentPart, ChatMessage, ChatOptions, ConnectionResult } from './client'
+export type { ChatMessage } from './client'
 export { recommendKnowledge, analyzeQuestion, generateAnswer } from './tasks'

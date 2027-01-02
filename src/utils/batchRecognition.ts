@@ -16,7 +16,7 @@ import { analyzeQuestion, recommendKnowledge } from '../ai/tasks'
 import { questionTag } from './label'
 import { toast } from '../composables/toast'
 
-export interface BatchRecognitionOptions {
+interface BatchRecognitionOptions {
   withKnowledge: boolean
   withAnalysis: boolean
 }

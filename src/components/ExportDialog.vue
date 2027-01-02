@@ -427,7 +427,7 @@ async function exportWithAvailableContent() {
       <div class="export-main" :inert="exporting">
         <div class="export-toolbar">
           <span class="hint"
-            >已选 <strong style="color: var(--text)">{{ selectedQuestions.length }}</strong> 道题</span
+            >已选 <strong style="color: var(--zt-label-primary)">{{ selectedQuestions.length }}</strong> 道题</span
           >
           <button
             class="btn btn-ghost btn-sm"
@@ -469,7 +469,13 @@ async function exportWithAvailableContent() {
           <div class="search-box" style="width: 100%; max-width: 420px">
             <Search
               :size="14"
-              style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-3)"
+              style="
+                position: absolute;
+                left: 10px;
+                top: 50%;
+                transform: translateY(-50%);
+                color: var(--zt-label-tertiary);
+              "
             />
             <input
               v-model="libraryKeyword"
@@ -653,7 +659,7 @@ async function exportWithAvailableContent() {
                   min="8"
                   max="30"
                   step="2"
-                  style="width: 100%; accent-color: var(--accent)"
+                  style="width: 100%; accent-color: var(--zt-state-business-primary)"
                 />
               </div>
             </div>
@@ -669,7 +675,7 @@ async function exportWithAvailableContent() {
                 min="0.6"
                 max="1"
                 step="0.05"
-                style="width: 100%; accent-color: var(--accent)"
+                style="width: 100%; accent-color: var(--zt-state-business-primary)"
               />
             </div>
           </div>
@@ -838,7 +844,7 @@ async function exportWithAvailableContent() {
   display: flex;
   flex-direction: column;
   padding-left: 18px;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--zt-border-l3);
 }
 .export-side-body {
   flex: 1;
@@ -850,12 +856,12 @@ async function exportWithAvailableContent() {
   flex-shrink: 0;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--zt-border-l3);
 }
 .side-group + .side-group {
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px dashed var(--border);
+  border-top: 1px dashed var(--zt-border-l3);
 }
 .side-group .section-title {
   margin-bottom: 10px;
@@ -873,11 +879,11 @@ async function exportWithAvailableContent() {
   gap: 8px;
   padding: 10px 16px;
   background: #fff;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--zt-border-l3);
   flex-wrap: wrap;
 }
 .library-panel {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--zt-border-l3);
   background: #fbfcff;
   padding: 12px 16px;
   max-height: 260px;
@@ -894,7 +900,7 @@ async function exportWithAvailableContent() {
   align-items: center;
   gap: 9px;
   background: #fff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 8px;
   padding: 6px 9px;
 }
@@ -904,12 +910,12 @@ async function exportWithAvailableContent() {
   object-fit: contain;
   object-position: center;
   border-radius: 4px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   flex-shrink: 0;
 }
 .library-text {
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--zt-label-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -942,7 +948,7 @@ async function exportWithAvailableContent() {
   align-items: center;
   gap: 8px;
   background: #fff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 10px;
   padding: 8px;
   transition:
@@ -968,8 +974,8 @@ async function exportWithAvailableContent() {
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent-dark);
+  background: var(--zt-state-business-tertiary);
+  color: var(--zt-state-business-primary);
   font-size: 11.5px;
   font-weight: 700;
   display: grid;
@@ -982,7 +988,7 @@ async function exportWithAvailableContent() {
   border-radius: 5px;
   overflow: hidden;
   background: #f5f6fb;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   flex-shrink: 0;
 }
 .thumb img {
@@ -993,7 +999,7 @@ async function exportWithAvailableContent() {
 }
 .row-text {
   font-size: 12.5px;
-  color: var(--text);
+  color: var(--zt-label-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1026,7 +1032,7 @@ async function exportWithAvailableContent() {
   align-items: center;
   gap: 6px;
   text-align: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   background: #fff;
   border-radius: 10px;
   padding: 12px 6px 10px;
@@ -1071,7 +1077,7 @@ async function exportWithAvailableContent() {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--zt-state-business-primary);
   color: #fff;
   display: grid;
   place-items: center;
@@ -1083,7 +1089,7 @@ async function exportWithAvailableContent() {
   gap: 6px;
   margin-top: 10px;
   padding: 8px 10px;
-  background: var(--warning-soft);
+  background: var(--zt-state-warn-tertiary);
   border: 1px solid #f2dfba;
   border-radius: 8px;
   font-size: 11.5px;
@@ -1091,9 +1097,6 @@ async function exportWithAvailableContent() {
 }
 .search-box {
   position: relative;
-}
-.spin {
-  animation: spin 0.8s linear infinite;
 }
 .missing-list {
   display: flex;
@@ -1104,7 +1107,7 @@ async function exportWithAvailableContent() {
   padding-right: 2px;
 }
 .missing-row {
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 10px;
   padding: 10px;
   background: #fff;
@@ -1121,7 +1124,7 @@ async function exportWithAvailableContent() {
   border-radius: 5px;
   overflow: hidden;
   background: #f5f6fb;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   flex-shrink: 0;
   padding: 0;
   cursor: zoom-in;
@@ -1134,7 +1137,7 @@ async function exportWithAvailableContent() {
 }
 .missing-text {
   font-size: 12.5px;
-  color: var(--text);
+  color: var(--zt-label-primary);
   line-height: 1.6;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -1148,7 +1151,7 @@ async function exportWithAvailableContent() {
   max-height: 320px;
   object-fit: contain;
   margin-bottom: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--zt-border-l3);
   border-radius: 8px;
   background: #f8f9fc;
 }
@@ -1173,7 +1176,7 @@ async function exportWithAvailableContent() {
 .preflight-section {
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px dashed var(--border);
+  border-top: 1px dashed var(--zt-border-l3);
 }
 .preflight-section:first-of-type {
   margin-top: 0;

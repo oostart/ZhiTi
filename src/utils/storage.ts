@@ -5,6 +5,7 @@ export interface StorageState {
   dataDir: string
   defaultDir: string
   configured: boolean
+  fresh: boolean
   exists: boolean
   schemaVersion: number
   needsMigration: boolean
